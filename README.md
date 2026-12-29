@@ -29,7 +29,7 @@ Ask for a change instead ("name them") and you get a tracked change in the sente
 - macOS. Linux is untested. Windows does not work: the scripts use Unix file locks.
 - Claude Code.
 - Python 3.11 or newer as `python3` on your `PATH`. The one Apple ships is older. No packages are needed.
-- For Markdown in Obsidian: Obsidian with its command line interface (installer 1.12.7 or newer), turned on under Settings > General > Command line interface, and the Track Changes community plugin (2.3.0 or newer). Obsidian must be running.
+- For Markdown in Obsidian: Obsidian (installer 1.12.7 or newer) with its command line interface, and the Track Changes community plugin (2.3.0 or newer). Turn the interface on under Settings > General > Command line interface and confirm the prompt; it creates `/usr/local/bin/obsidian` and asks for your admin password. If you turned it on in an older version, turn it off and on again. Obsidian must be running.
 
 Typst and LaTeX need neither Obsidian nor the plugin.
 
@@ -87,7 +87,9 @@ Typst and LaTeX need neither Obsidian nor the plugin.
    obsidian vault=Notes eval code="app.vault.adapter.basePath"
    ```
 
-   `sh ~/.claude/skills/co-edit/tests/checks.sh` runs the test suite (one to two minutes). It uses its own temporary config, so it tests the code, not your setup.
+   For Obsidian, also type `! command -v obsidian` in Claude Code. It must print a path; if it does not, Claude Code cannot find the command and co-edit refuses to write to your notes.
+
+   `sh ~/.claude/skills/co-edit/tests/checks.sh` runs the test suite (about three minutes). It uses its own temporary config, so it tests the code, not your setup.
 
 ## Use
 
