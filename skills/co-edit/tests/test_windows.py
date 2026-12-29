@@ -84,11 +84,14 @@ else:
     folder = isolated.ROOT / "Größe"
     folder.mkdir()
     paper = folder / "Über.typ"
-    paper.write_bytes("= Titel\nText. // TODO(robin): schöner 😀 → bitte ;;\n".encode("utf-8"))
+    text = "= Titel\nText. // TODO(robin): schöner 😀 → bitte ;;\n"
+    paper.write_bytes(text.encode("utf-8"))
 
     # --- encoding, through the real scripts ---
     out = run("obs_write.py", "append", "--file", paper, "--allow-outside-vault", stdin="Grüße 😀 aus Łódź\r\n")
-    check("piped text lands as UTF-8", out.returncode == 0 and paper.read_bytes().endswith("Grüße 😀 aus Łódź\n".encode("utf-8")),
+    after = paper.read_bytes().decode("utf-8")
+    check("piped text lands as UTF-8, the rest stays", out.returncode == 0 and after.startswith(text)
+          and after[len(text):].strip("\n") == "Grüße 😀 aus Łódź" and "\r" not in after,
           (out, paper.read_bytes()))
     check("output has plain newlines", out.stdout.startswith(b"ok\n"), out.stdout)
     watcher = subprocess.Popen([sys.executable, "-B", "-u", str(SCRIPTS / "watch_markers.py"), str(paper), "--poll", "0.2"],

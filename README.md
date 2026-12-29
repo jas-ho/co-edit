@@ -114,7 +114,7 @@ You need [Git for Windows](https://git-scm.com/downloads/win), because the watch
 
 - **Step 2:** write the vault path with forward slashes, for example `vault = "C:/Users/robin/Notes"`. Backslashes inside double quotes break the file.
 - **Step 3:** use `"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"`. Leave out the `sandbox` part: Claude Code has no sandbox on Windows.
-- **Step 5:** `! python3 --version` in Claude Code must print a version. If it does not, the hook cannot run, and notes are not protected from direct writes.
+- **Step 5:** `! python3 --version` in Claude Code must print a version. If it does not, the hook cannot run, and notes are not protected from direct writes. For Obsidian, type `obsidian.com` instead of `obsidian` in both checks: `Obsidian.exe` is the app, `Obsidian.com` beside it is the command that answers.
 
 While a file is watched, every PowerShell command that names it is refused, reading included; Claude uses Bash instead. If another program keeps a Typst or LaTeX file open so that it cannot be replaced, the write is refused after about a second and the file stays as it was.
 
