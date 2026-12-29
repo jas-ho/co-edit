@@ -55,7 +55,7 @@ check("~ expands", settings.read(isolated.CONFIG)[0] == isolated.VAULT and probl
 for label, text, want in (
         ("relative vault", 'vault = "Notes"', "absolute path"),
         ("vault under an unknown user's home", 'vault = "~no-such-user/Notes"', "absolute path"),
-        ("vault that does not exist", 'vault = "/no/such/folder"', "not a folder"),
+        ("vault that does not exist", f'vault = "{isolated.ROOT.as_posix()}/no/such/folder"', "not a folder"),
         ("vault of the wrong type", "vault = 3", "absolute path"),
         ("name that would close the marker", 'name = "a)b"', "name must be"),
         ("name with a line break", 'name = "a\\nb"', "name must be"),
@@ -85,7 +85,7 @@ if (isolated.ROOT / "vault").exists():  # case-insensitive disk, the macOS defau
     check("another case finds the note under its real name", settings.vault_relpath(shouted) == "Über.md", settings.vault_relpath(shouted))
     probe_code = f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); import settings; print(settings.vault_relpath(settings.Path(sys.argv[1])))"
     lower = isolated.ROOT / "lower.toml"
-    lower.write_text(f'vault = "{isolated.ROOT}/vault"\n', encoding="utf-8")
+    lower.write_text(f'vault = "{isolated.ROOT.as_posix()}/vault"\n', encoding="utf-8")
     out = subprocess.run([sys.executable, "-B", "-c", probe_code, str(real)], capture_output=True, text=True, env={**os.environ, "COEDIT_CONFIG": str(lower)})
     check("a vault configured in another case still holds its notes", out.stdout.strip() == "Über.md", out.stdout + out.stderr)
     handle = wm.write_guard.register(shouted)
@@ -135,7 +135,7 @@ if node:
         configured = settings.Path(unicodedata.normalize(ours, "/v/Café"))
         with patch.object(wm, "VAULT", configured), patch.object(wm, "VAULT_AS_GIVEN", configured):
             code = wm.eval_argv("'answer'")[3].removeprefix("code=")
-        js = f"const app = {{vault: {{adapter: {{basePath: {json.dumps(unicodedata.normalize(theirs, '/v/Café'))}}}}}}}; console.log({code});"
+        js = f"const app = {{vault: {{adapter: {{basePath: {json.dumps(str(settings.Path(unicodedata.normalize(theirs, '/v/Café'))))}}}}}}}; console.log({code});"
         out = subprocess.run([node, "-e", js], capture_output=True, text=True)
         check(f"a vault configured as {ours} is the same vault when Obsidian says {theirs}", out.stdout.strip() == "answer", out.stdout + out.stderr)
 # A stand-in `obsidian` on PATH: whatever it answers, short of a real probe result,

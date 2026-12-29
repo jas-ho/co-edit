@@ -1,6 +1,7 @@
 """Shapes of real commands that only read a watched note and must be allowed."""
 import isolated  # noqa: F401  (first: temporary config, vault and state)
 import importlib.util
+import os
 from pathlib import Path
 import unittest
 
@@ -27,7 +28,7 @@ BYPASS_WRITES = (
 
 
 class LiteralExports(unittest.TestCase):
-    note = '/vault/watched.md'
+    note = os.path.abspath('/vault/watched.md')  # with a drive letter on Windows
 
     def hit(self, command):
         return wg.bash_target(command, {self.note}, '/vault')

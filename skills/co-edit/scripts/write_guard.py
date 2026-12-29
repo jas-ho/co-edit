@@ -265,7 +265,7 @@ def segments(shell: str) -> list[list[str]]:
     lex = shlex.shlex(strip_comments(shell), posix=False, punctuation_chars=";&|<>()\n")
     lex.whitespace = " \t\r"
     lex.commenters = ""
-    lex.wordchars += ":@%+,{}[]$!^#"
+    lex.wordchars += ":@%+,{}[]$!^#" + "".join(c for c in set(shell) if not c.isascii())  # Über.md is one word
     try:
         tokens = list(lex)
     except ValueError:  # unbalanced quote: fall back to plain words

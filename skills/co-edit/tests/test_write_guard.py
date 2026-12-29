@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -157,6 +158,20 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("allow: perl -I include path", not denied(bash("perl -Ilib -ne 'print' outline.md")))
     check("deny: perl -pi in place", denied(bash("perl -pi -e 's/a/b/' outline.md")))
     check("allow: huge command is not inspected", not denied(bash("python3 -c \"open('outline.md','w').write('" + "A" * 200_000 + "')\"")))
+
+    umlaut = talk / "Über uns.md"
+    accents = talk / "Größe–é.md"
+    for path in (umlaut, accents):
+        path.write_text("x\n", encoding="utf-8")
+    handles = [wg.register(path) for path in (umlaut, accents)]
+    for form in ("NFC", "NFD"):
+        name = unicodedata.normalize(form, accents.name)
+        for cmd in (f"echo x > {name}", f"cd talk && echo x >> ./{name}", f"sed -i '' s/a/b/ {name}", f"echo x > '{name}'"):
+            check(f"deny: accents without quotes ({form}): {cmd.replace(name, 'NAME')}", denied(bash(cmd)))
+    check("allow: another accented file", not denied(bash("echo x > Größe.md; cat Größe–é.md")))
+    check("deny: quoted name with a space and an umlaut", denied(bash("echo x > 'Über uns.md'")))
+    for h in handles:
+        wg.unregister(h)
 
     spaced_dir = Path(tmp, "my talk")
     spaced_dir.mkdir()

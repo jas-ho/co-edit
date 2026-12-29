@@ -4,8 +4,8 @@ Numbers refer to the spec's acceptance gate; writer-level tests live in test_obs
 
 import isolated  # noqa: F401  (first: temporary config, vault and state)
 import json
-import multiprocessing
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -277,28 +277,39 @@ check("15_paths_resolve_at_every_entry_point", t.store_path(alias_dir / "link.md
       and t.load(NOTE, alias_token)["path"] == str(NOTE.resolve()))
 
 
-def _mint_many_times(args):
-    path, raw, start = args
-    for i in range(start, start + 40):
-        text = raw.replace("Q" * 30, f"Q{i:03d}" + "Q" * 26)
-        q, c = items(text)[0]
-        t.save(Path(path), [t.bind(text, MARKDOWN, Path(path), q, c, False)])
+SAVER = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import targets
+path, bindings = json.loads(sys.stdin.readline())
+print("ready", flush=True)
+sys.stdin.readline()
+for binding in bindings:
+    targets.save(Path(path), [binding])
+"""
 
 
-def _mint_same(args):
-    path, binding = args
-    for _ in range(40):
-        t.save(Path(path), [binding])
+def save_from_two_processes(first, second):
+    """Save one binding at a time in each of two processes that start together."""
+    store.unlink()
+    workers = [subprocess.Popen([sys.executable, "-B", "-c", SAVER, str(Path(t.__file__).parent)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    for worker, bindings in zip(workers, (first, second)):
+        worker.stdin.write(json.dumps([str(NOTE), bindings]) + "\n")
+        worker.stdin.flush()
+    ready = [worker.stdout.readline().strip() for worker in workers]
+    for worker in workers:
+        worker.stdin.write("go\n")
+        worker.stdin.flush()
+    ended = [worker.communicate(timeout=60) and worker.returncode for worker in workers]
+    check("25_both_processes_saved", (ready, ended) == (["ready"] * 2, [0, 0]), (ready, ended))
+    return json.loads(store.read_text())["records"]
 
 
-store.unlink()
-with multiprocessing.get_context("fork").Pool(2) as pool:
-    pool.map(_mint_many_times, [(str(NOTE), plain, 0), (str(NOTE), plain, 100)])
-check("25_concurrent_mints_lose_no_record", len(json.loads(store.read_text())["records"]) == 80)
-store.unlink()
-with multiprocessing.get_context("fork").Pool(2) as pool:
-    pool.map(_mint_same, [(str(NOTE), bp), (str(NOTE), bp)])
-check("25_concurrent_same_binding_one_record", list(json.loads(store.read_text())["records"]) == [t.token_of(bp)])
+many = [bind(plain.replace("Q" * 30, f"Q{i:03d}" + "Q" * 26)) for i in range(80)]
+check("25_concurrent_mints_lose_no_record", len(save_from_two_processes(many[:40], many[40:])) == 80)
+check("25_concurrent_same_binding_one_record", list(save_from_two_processes([bp] * 40, [bp] * 40)) == [t.token_of(bp)])
 
 # --- cost ---------------------------------------------------------------------------------
 
