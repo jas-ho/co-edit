@@ -556,7 +556,7 @@ def check(payload: dict) -> str | None:
         return None
     if tool in ("Bash", "exec_command", "shell"):
         return bash_target(command, notes, cwd)
-    if tool == "PowerShell":
+    if WINDOWS and tool == "PowerShell":
         return powershell_target(command, notes)
     return None
 
@@ -576,8 +576,8 @@ def deny_reason(note: str) -> str:
         f"{WRITER} answer|resolve|edit|suggest --file {shlex.quote(note)} --target TOKEN "
         "(see --help). To process the note read-only, pipe it in "
         "(cat note | python3 -c ...). For an intentional whole-file rewrite, "
-        "ask the user to save and close the note first. From PowerShell every command "
-        "that names the note is refused: use the Bash tool."
+        "ask the user to save and close the note first."
+        + (" From PowerShell every command that names the note is refused: use the Bash tool." if WINDOWS else "")
     )
 
 

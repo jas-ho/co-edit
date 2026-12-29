@@ -191,6 +191,9 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("patch move onto the note is denied", denied(patch("*** Update File: scratch.md\n*** Move to: outline.md\n@@\n-a\n+b")))
     check("patch on another file is allowed", not denied(patch("*** Update File: deck.typ\n@@\n-a\n+b")))
 
+    powershell = {"tool_name": "PowerShell", "cwd": cwd, "tool_input": {"command": "Get-Content outline.md"}}
+    check("PowerShell commands naming the note are denied on Windows only", denied(powershell) == wg.WINDOWS)
+
     # --- hook process -------------------------------------------------------
     out = run_hook(bash("echo x > outline.md"))
     decision = (out or {}).get("hookSpecificOutput", {})
