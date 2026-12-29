@@ -1,0 +1,129 @@
+# co-edit
+
+A Claude Code skill for writing a document together with Claude. You keep typing in your editor and leave comments in the text; Claude picks up each comment shortly after you finish it, answers next to it, and proposes prose changes as tracked changes that you accept or reject.
+
+It works on Markdown notes in Obsidian, and on Typst and LaTeX files in any editor.
+
+In a note, you write a comment:
+
+```markdown
+The survey covered {==most member states==}{>>which ones are missing?<<}.
+```
+
+Claude answers beside it:
+
+```markdown
+The survey covered {==most member states==}{>>which ones are missing?<<}{author="Claude">>CLAUDE(6d2975eb): Malta and Cyprus, see table 2.<<}.
+```
+
+Ask for a change instead ("name them") and you get a tracked change in the sentence. The [Track Changes](https://github.com/philphilphil/obsidian-track-changes) plugin shows both in a review panel.
+
+## How it works
+
+- `watch_markers.py` polls the saved file and reports new, changed and removed comments to Claude. While you type in Obsidian, it waits until your cursor has left the comment; when it cannot see the cursor, it waits for 15 seconds without changes. In Typst and LaTeX a comment counts once it ends in `;;`.
+- `obs_write.py` makes Claude's edits. If the note is open in Obsidian, it edits the live buffer through the Obsidian CLI, so unsaved typing survives. It refuses when the text around the target has changed since Claude read it.
+- `write_guard.py` is a Claude Code hook. While a file is being watched, it blocks the usual ways Claude might write to that file directly (Write, Edit, shell redirects, `sed -i`, inline Python). It also makes Claude's calls to the two scripts above run outside Claude Code's sandbox, because the Obsidian CLI cannot run inside it.
+
+## Requirements
+
+- macOS. Linux is untested. Windows does not work: the scripts use Unix file locks.
+- Claude Code.
+- Python 3.11 or newer as `python3` on your `PATH`. The one Apple ships is older. No packages are needed.
+- For Markdown in Obsidian: Obsidian with its command line interface (installer 1.12.7 or newer), turned on under Settings > General > Command line interface, and the Track Changes community plugin (2.3.0 or newer). Obsidian must be running.
+
+Typst and LaTeX need neither Obsidian nor the plugin.
+
+## Install
+
+1. Clone the repo somewhere permanent and link the skill. Keep the link at this path: the sandbox rule in step 3 depends on it.
+
+   ```sh
+   git clone <REPO-URL> ~/Code/co-edit
+   mkdir -p ~/.claude/skills
+   ln -s ~/Code/co-edit/skills/co-edit ~/.claude/skills/co-edit
+   ```
+
+2. Run `mkdir -p ~/.config/co-edit` and create `~/.config/co-edit/config.toml`:
+
+   ```toml
+   vault = "~/Notes"   # your Obsidian vault folder, the one that contains .obsidian
+   name = "robin"      # the name in your comments, e.g. <!-- TODO(robin): ... -->
+   ```
+
+   Leave `vault` out if you only use Typst or LaTeX.
+
+3. Merge this into `~/.claude/settings.json`. The hook applies to all your Claude Code sessions, so only link code you trust. The `sandbox` part starts the watcher outside the sandbox and only matters if you use the sandbox.
+
+   ```json
+   {
+     "hooks": {
+       "PreToolUse": [
+         {
+           "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+           "hooks": [
+             {
+               "type": "command",
+               "command": "python3 ~/.claude/skills/co-edit/scripts/write_guard.py",
+               "timeout": 10
+             }
+           ]
+         }
+       ]
+     },
+     "sandbox": {
+       "excludedCommands": ["python3 -u ~/.claude/skills/co-edit/scripts/watch_markers.py *"]
+     }
+   }
+   ```
+
+4. Obsidian only: open Settings > Track Changes. Set "Your name". Under "Finalize for publish: defaults", set Deletions to "Accept (remove)" and Substitutions to "Accept (use new)"; otherwise Finalize rejects them.
+
+5. Check the setup, then restart Claude Code:
+
+   ```sh
+   # Prints the help text, or says what is wrong with your config.toml.
+   python3 ~/.claude/skills/co-edit/scripts/watch_markers.py --help
+   # Obsidian only, with your vault's folder name. The path it prints must be the `vault` in your config, with `~` written out.
+   obsidian vault=Notes eval code="app.vault.adapter.basePath"
+   ```
+
+   `sh ~/.claude/skills/co-edit/tests/checks.sh` runs the test suite (one to two minutes). It uses its own temporary config, so it tests the code, not your setup.
+
+## Use
+
+Open the file in your editor and run `/co-edit path/to/file.md` in Claude Code. Claude says when it is watching.
+
+| | Markdown in Obsidian | Typst | LaTeX |
+| --- | --- | --- | --- |
+| Comment | `{>>your request<<}`, or the plugin's insert comment command | `// TODO(robin): your request ;;` | `% TODO(robin): your request ;;` |
+| Pause | `<!-- PAUSE(robin): ... -->` | `// PAUSE(robin): ...` | `% PAUSE(robin): ...` |
+| Claude's prose changes | tracked changes | direct edits, after you agree in chat | direct edits, after you agree in chat |
+
+Any word of two or more capital letters works in place of `TODO`, except `PAUSE` and `CLAUDE`, which are reserved. The name in parentheses is required. While a pause comment is in the file, new comments are held; delete it to send them all at once. A pause does not stop work Claude has already started: say so in chat. Say "stop co-edit" to end.
+
+**Typst and LaTeX:** Claude cannot see your editor's unsaved text there. Save and stop typing before you let it write, and reload the file afterwards.
+
+Put your own additions, such as a style guide to follow or your text shortcuts, in `~/.config/co-edit/local.md`. Claude reads it along with the skill.
+
+## Files it writes
+
+- Next to a watched file: `<file>.coedit-archive.md` with resolved comment threads, and a short-lived `.<file>.coedit-acks`. Add `*.coedit-acks` to your global gitignore.
+- In `~/.cache/coedit`: locks, comment tokens, and `journal.jsonl`, a log of every edit with file paths and the old and new text. The scripts only store it locally and never trim it. Claude reads parts of it to recover after an interruption. Set `COEDIT_STATE_DIR` to an absolute path to move the folder, for Claude Code as a whole, so that the watcher and the hook agree.
+
+## Limits
+
+- If a note is closed when Claude writes and you open it at that moment, there is a short window in which the two can collide.
+- Comments inside code blocks, strings and verbatim sections count as requests too. To show one as an example, put it in inline code on a single line.
+- The write guard catches habits, not every possible command.
+- Overleaf: a local watcher only sees what you have pulled.
+- The skill text also describes the OMP harness. That path is untested in this release.
+
+## Uninstall
+
+Remove the hook from `~/.claude/settings.json` first: Claude Code blocks tool calls when a hook's script is missing. Then stop any running watchers and delete the link `~/.claude/skills/co-edit`, the `excludedCommands` entry, the clone, `~/.config/co-edit` and `~/.cache/coedit` (or your `COEDIT_STATE_DIR`). The `.coedit-archive.md` files next to your documents stay until you delete them.
+
+To update, stop co-edit in all sessions and run `git pull` in the clone.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

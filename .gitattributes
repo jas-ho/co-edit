@@ -1,0 +1,3 @@
+# Byte-exact test files (CRLF, BOM): never convert line endings.
+skills/co-edit/tests/fixtures/** -text
+skills/co-edit/tests/goldens/** -text

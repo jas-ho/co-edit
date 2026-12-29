@@ -1,0 +1,52 @@
+=== FIXTURE: regions-compose.md ===
+
+--- (a) strip_excluded_regions output (verbatim) ---
+<<<BEGIN>>>
+   
+                                 
+                                                 
+   
+
+# Heading One
+
+Intro prose with a real marker. <!-- TODO(robin): first real marker -->
+
+   
+                                             
+                                         
+                                                                                             
+   
+
+Inline code span containing a marker: `<!-- TODO(robin): inline code span -->` stays hidden.
+
+[ref]: https://example.com "A link reference definition"
+
+**Anchor:** <!-- TODO(robin): anchor quoted, must not fire -->
+
+More prose with a second real marker. <!-- QUESTION(robin): second real marker? -->
+
+---
+
+This is a thematic break, not frontmatter — the count=1 frontmatter rule
+must not treat this second `---` line as another frontmatter fence.
+
+A third real marker lives here. <!-- NOTE(robin): third real marker -->
+
+<<<END>>>
+
+--- (b) pattern matches: (index, type, text, span, occurrence, marker_id) ---
+0: type=TODO text='in frontmatter, fires' span=(44, 87) occ=0 id=cff5a8ee
+1: type=TODO text='first real marker' span=(140, 179) occ=0 id=7d069f2f
+2: type=TODO text='inside fence, fires' span=(231, 272) occ=0 id=a58043d0
+3: type=QUESTION text='second real marker?' span=(626, 671) occ=0 id=ceb1093e
+4: type=NOTE text='third real marker' span=(852, 891) occ=0 id=e5a9f667
+
+--- (c) collect_headings: (line_idx0, level, title) ---
+(none)
+
+--- (d) enriched locations: marker_id -> (line_1idx, heading_chain, ctx) ---
+7d069f2f [TODO] 'first real marker': (8, '', [(6, False, '# Heading One'), (7, False, ''), (8, True, 'Intro prose with a real marker. <!-- TODO(robin): first real marker -->'), (9, False, ''), (10, False, '```')])
+a58043d0 [TODO] 'inside fence, fires': (12, '', [(10, False, '```'), (11, False, 'fenced block containing a marker-looking line'), (12, True, '<!-- TODO(robin): inside fence, fires -->'), (13, False, 'and an inline backtick span `<!-- TODO(robin): inline span inside fence -->` inside the fence'), (14, False, '```')])
+ceb1093e [QUESTION] 'second real marker?': (22, '', [(20, False, '**Anchor:** <!-- TODO(robin): anchor quoted, must not fire -->'), (21, False, ''), (22, True, 'More prose with a second real marker. <!-- QUESTION(robin): second real marker? -->'), (23, False, ''), (24, False, '---')])
+cff5a8ee [TODO] 'in frontmatter, fires': (3, '', [(1, False, '---'), (2, False, 'title: exclusions compose fixture'), (3, True, 'note: <!-- TODO(robin): in frontmatter, fires -->'), (4, False, '---'), (5, False, '')])
+e5a9f667 [NOTE] 'third real marker': (29, '', [(27, False, 'must not treat this second `---` line as another frontmatter fence.'), (28, False, ''), (29, True, 'A third real marker lives here. <!-- NOTE(robin): third real marker -->')])

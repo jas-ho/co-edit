@@ -1,0 +1,22 @@
+=== FIXTURE: edgecases.md ===
+
+--- (a) strip_excluded_regions output (verbatim) ---
+<<<BEGIN>>>
+# Heading
+Some prose with CRLF ending.
+onetwo on same line
+<!-- TODO(robin): unterminated marker being typed
+still being typed, no closing yet
+<!-- TODO(robin): completed after unterminated -->
+Trailing prose after the completed marker.
+
+<<<END>>>
+
+--- (b) pattern matches: (index, type, text, span, occurrence, marker_id) ---
+0: type=TODO text='completed after unterminated' span=(146, 196) occ=0 id=135f54d2
+
+--- (c) collect_headings: (line_idx0, level, title) ---
+(none)
+
+--- (d) enriched locations: marker_id -> (line_1idx, heading_chain, ctx) ---
+135f54d2 [TODO] 'completed after unterminated': (6, '', [(4, False, '<!-- TODO(robin): unterminated marker being typed'), (5, False, 'still being typed, no closing yet'), (6, True, '<!-- TODO(robin): completed after unterminated -->'), (7, False, 'Trailing prose after the completed marker.')])

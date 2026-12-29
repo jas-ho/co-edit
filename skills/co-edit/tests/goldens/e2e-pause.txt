@@ -1,0 +1,16 @@
+=== SCENARIO: pause-then-release-flush ===
+
+--- STDOUT ---
+# watch_markers: {TMP}/pause.md prefixes=(permissive) debounce=1.0s poll=0.3s cursor-guard=off (file outside vault ({VAULT})) removal-grace=2s
+# pause control: drop a <!-- PAUSE(sam): ... --> marker in the file to hold emission; remove it to flush
+# initial markers: 0 content
+# held: PAUSE marker detected in file — emission paused (remove the PAUSE comment to flush)
+# released: PAUSE marker removed — flushing accumulated deltas
++ 94d9e526 [TODO] L3: "pause target"
+      1| # Doc
+      2| 
+  >   3| <!-- TODO(robin): pause target -->
+  writer: --file {TMP}/pause.md --target {TOKEN} (commands and examples: python3 ~/.claude/skills/co-edit/scripts/obs_write.py -h)
+
+--- STDERR ---
+(none)

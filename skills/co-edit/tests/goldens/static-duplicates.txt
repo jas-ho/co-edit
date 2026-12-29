@@ -1,0 +1,37 @@
+=== FIXTURE: duplicates.md ===
+
+--- (a) strip_excluded_regions output (verbatim) ---
+<<<BEGIN>>>
+# Duplicates fixture
+
+Three byte-identical markers separated by prose, exercising occurrence IDs
+0/1/2, plus one other unique marker.
+
+<!-- TODO(robin): repeat me -->
+
+Some prose between the first and second occurrence.
+
+<!-- TODO(robin): repeat me -->
+
+More prose between the second and third occurrence.
+
+<!-- TODO(robin): repeat me -->
+
+A trailing unique marker. <!-- QUESTION(robin): am I unique? -->
+
+<<<END>>>
+
+--- (b) pattern matches: (index, type, text, span, occurrence, marker_id) ---
+0: type=TODO text='repeat me' span=(135, 166) occ=0 id=78d89c83
+1: type=TODO text='repeat me' span=(221, 252) occ=1 id=a2b65e92
+2: type=TODO text='repeat me' span=(307, 338) occ=2 id=ebb108f3
+3: type=QUESTION text='am I unique?' span=(366, 404) occ=0 id=b4d16f67
+
+--- (c) collect_headings: (line_idx0, level, title) ---
+(none)
+
+--- (d) enriched locations: marker_id -> (line_1idx, heading_chain, ctx) ---
+78d89c83 [TODO] 'repeat me': (6, '', [(4, False, '0/1/2, plus one other unique marker.'), (5, False, ''), (6, True, '<!-- TODO(robin): repeat me -->'), (7, False, ''), (8, False, 'Some prose between the first and second occurrence.')])
+a2b65e92 [TODO] 'repeat me': (10, '', [(8, False, 'Some prose between the first and second occurrence.'), (9, False, ''), (10, True, '<!-- TODO(robin): repeat me -->'), (11, False, ''), (12, False, 'More prose between the second and third occurrence.')])
+b4d16f67 [QUESTION] 'am I unique?': (16, '', [(14, False, '<!-- TODO(robin): repeat me -->'), (15, False, ''), (16, True, 'A trailing unique marker. <!-- QUESTION(robin): am I unique? -->')])
+ebb108f3 [TODO] 'repeat me': (14, '', [(12, False, 'More prose between the second and third occurrence.'), (13, False, ''), (14, True, '<!-- TODO(robin): repeat me -->'), (15, False, ''), (16, False, 'A trailing unique marker. <!-- QUESTION(robin): am I unique? -->')])

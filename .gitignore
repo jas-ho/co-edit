@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+*.coedit-acks
+journal.jsonl
+STATUS.md
+.ruff_cache/

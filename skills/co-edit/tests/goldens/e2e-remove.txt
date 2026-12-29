@@ -1,0 +1,11 @@
+=== SCENARIO: remove-then-grace-expiry ===
+
+--- STDOUT ---
+# watch_markers: {TMP}/remove.md prefixes=(permissive) debounce=1.0s poll=0.3s cursor-guard=off (file outside vault ({VAULT})) removal-grace=2s
+# pause control: drop a <!-- PAUSE(sam): ... --> marker in the file to hold emission; remove it to flush
+# initial markers: 1 content
+  9584efdc [TODO] L3: "remove me" target {TOKEN}
+- 9584efdc [TODO] ~L3: "remove me"
+
+--- STDERR ---
+[{TS}] # removal-grace: 9584efdc [TODO] held 2s
