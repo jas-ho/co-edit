@@ -154,7 +154,7 @@ All commands take `--file <absolute-path>`. Marker-relative writes take the targ
 
 Token-addressed commands work for `.md`, `.typ` and `.tex` (`suggest` is Markdown only), using extension profiles and their default sign-off (`;;` for Typst/LaTeX); a custom watcher `--signoff` symbol, sign-off override or closed `--prefixes` list is outside this interface, so use hand-built anchors instead. On the user's tracked change only `answer` works; `edit`, `suggest` and `resolve` refuse `tracked-change-is-users`. `suggest` retains the request marker; `edit` replaces exactly the supplied scope with the supplied content and acknowledges any marker that disappears. Call `resolve` after successful command work when the marker is still present, except for mixed question/command markers, which remain. Whole-line suggestions keep the marker adjacent outside the tracked block. `edit --scope line` replaces the whole containing line block and accepts multiline content.
 
-Act from the event's full context. Do not routinely call `show` before an ID-based write. After a `-`/`+` pair, use the new `+` event's token and context; discard work based on the old request where its meaning changed.
+Act from the event's full context. Do not routinely call `show` before a token-addressed write. After a `-`/`+` pair, use the new `+` event's token and context; discard work based on the old request where its meaning changed.
 
 ### Invocation
 

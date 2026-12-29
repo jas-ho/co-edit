@@ -26,7 +26,7 @@ Ask for a change instead ("name them") and you get a tracked change in the sente
 - `obs_write.py` makes Claude's edits. If the note is open in Obsidian, it edits the text in the open editor, so unsaved typing survives. It refuses when the text around the target has changed since Claude read it.
 - `write_guard.py` is a Claude Code hook. While a file is being watched, it blocks the usual ways Claude might write to that file directly (Write, Edit, shell redirects, `sed -i`, inline Python). When nothing is being watched it blocks nothing, and if it hits an error it lets the call through.
 
-Two things to know before you install it:
+Before you install it:
 
 - **It runs JavaScript inside Obsidian.** Both scripts use `obsidian eval`: the watcher to see where your cursor is, the writer to change the note and save it. This uses internals of Obsidian's editor and of the Track Changes plugin. In notes with `%% fold %%` markers it also calls the Creases plugin, if you have it, to fold sections again. Each call first checks that it reached the vault in your config.
 - **The two scripts run outside Claude Code's sandbox**, because the Obsidian command cannot run inside it. The settings in step 3 of the install exclude the watcher from the sandbox. For the writer, the hook sets `dangerouslyDisableSandbox` on a Bash call, but only if the call runs nothing but these scripts, `cd`, `echo` and simple variable assignments. Claude Code's permission rules still apply, so expect to be asked unless you have allowed these commands.
@@ -36,7 +36,7 @@ Two things to know before you install it:
 - macOS. Linux is untested. Windows does not work: the scripts use Unix file locks.
 - Claude Code.
 - Python 3.11 or newer as `python3` on your `PATH`. The one Apple ships is older. No packages are needed.
-- For Markdown in Obsidian: Obsidian (installer 1.12.7 or newer) with its command line interface, and the Track Changes community plugin (2.3.0 or newer). Turn the interface on under Settings > General > Command line interface and confirm the prompt; it creates `/usr/local/bin/obsidian` and asks for your admin password. If you turned it on in an older version, turn it off and on again. Obsidian must be running. Last tested with Obsidian 1.16.2 and Track Changes 2.4.0; an update to either can break the writer.
+- For Markdown in Obsidian: Obsidian (installer 1.12.7 or newer) with its command line interface, and the Track Changes community plugin (2.3.0 or newer). Turn the interface on under Settings > General > Command line interface and confirm the prompt; it creates `/usr/local/bin/obsidian` and asks for your admin password. If you turned it on in an older version, turn it off and on again. Obsidian must be running. The writer was last tested live with Obsidian 1.16.2, without the plugin installed; its protection for text in the plugin's reply boxes was built against Track Changes 2.3.0. An update to either can break it.
 
 Typst and LaTeX need neither Obsidian nor the plugin.
 

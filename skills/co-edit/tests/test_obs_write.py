@@ -1178,7 +1178,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-target-") as tmp, \
     check("removal_with_live_twin_flags_ambiguity", gone.endswith("(same text still live as bbbb2222: which copy went is ambiguous; check pending work before dropping it)"))
     check("removal_without_twin_is_plain", "ambiguous" not in wm.format_removed_event("aaaa1111", "CRITIC", "why", None, {}))
 
-# P3: the plugin's attribute-stamped marks count as markup everywhere.
+# The plugin's attribute-stamped marks count as markup everywhere.
 request = "{>>tighten<<}"
 pid = next(ow.iter_markers(request))[0]
 for mark, inner in (('{date="2026-10-15"++new words++}', "new words"), ('{author="Robin" date="2026-10-15"--old words--}', "old words"),
@@ -1214,7 +1214,7 @@ for kwargs, expected in ((dict(old="old", new="new"), '{author="Claude" date="20
     check("stamped_suggestion_emits_no_event " + repr(kwargs), [m for m, _, _ in ow.iter_markers(result)] == [pid])
 check("claude_stamp_is_author_and_local_date", real_claude_stamp() == f'author="Claude" date="{ow.datetime.now().date().isoformat()}"')
 
-# P4: resolve consumes a CriticMarkup thread and unwraps its anchor; suggest can replace the anchor.
+# resolve consumes a CriticMarkup thread and unwraps its anchor; suggest can replace the anchor.
 def ids_of(raw):
     return [m for m, _, _ in ow.iter_markers(raw)]
 
@@ -1357,7 +1357,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-archive-") as tmp, \
         transport=lambda code: (True, "OK:abc", ""), archive=archive)
     check("editor_resolve_archives", archive.called and ow.read_journal()[0][-1]["archive"] == "ok")
 
-# P2: nothing answer or suggest writes may cross a table cell.
+# Nothing answer or suggest writes may cross a table cell.
 def settle(text, accept):
     """The plugin's accept/reject of tracked changes, comments left in place."""
     text = ow.re.sub(r"\{~~(.*?)~>(.*?)~~\}", lambda m: m[2] if accept else m[1], text)
