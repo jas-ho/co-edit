@@ -1382,6 +1382,7 @@ def main() -> int:
         print(f"!! File not found: {args.file}", file=sys.stderr, flush=True)
         return 1
 
+    args.file = write_guard.real_path(args.file)
     signoff = args.signoff if require_signoff else None
 
     # Register for the write guard hook (write_guard.py) before announcing
@@ -1396,7 +1397,7 @@ def main() -> int:
         print(f"!! cannot register with the write guard: {e}{hint}", file=sys.stderr, flush=True)
         return 1
     atexit.register(write_guard.unregister, guard_handle)
-    note_path = args.file.resolve()
+    note_path = args.file
 
     # Cursor guard: resolve availability once at startup.
     guard_rel, guard_off_reason = resolve_cursor_guard_availability(

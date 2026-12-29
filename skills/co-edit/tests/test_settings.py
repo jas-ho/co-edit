@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from unittest.mock import patch
 
@@ -63,10 +64,38 @@ for label, text, want in (
         ("misspelled setting", 'valut = "/tmp"', "unknown setting: valut"),
         ("broken TOML", "vault = ", "cannot read it")):
     check(f"refused: {label}", want in (problem(text) or ""), problem(text))
+locked = isolated.ROOT / "locked"
+locked.mkdir(mode=0o300)
+if not os.access(locked, os.R_OK):  # root can read it anyway
+    check("refused: vault that cannot be read", "cannot be read" in (problem(f'vault = "{locked}"') or ""))
+locked.chmod(0o700)
 for name in ("Jo Anne", "j.doe", "Zoë", "a_b-c"):
     profile_text = f"<!-- TODO({name}): x -->"
     check(f"accepted name is a working marker: {name}", problem(f'name = "{name}"') is None
           and [c.author for _, _, c in wm.iter_markers(profile_text, wm.MARKDOWN)] == [name])
+
+# --- other spellings of the same file (macOS ignores case and accent form) ---
+real = isolated.VAULT / "Über.md"
+real.write_text("text\n", encoding="utf-8")
+decomposed = isolated.VAULT / unicodedata.normalize("NFD", "Café.md")
+decomposed.write_text("text\n", encoding="utf-8")
+check("a decomposed file name reaches Obsidian composed", settings.vault_relpath(decomposed) == unicodedata.normalize("NFC", "Café.md"))
+if (isolated.ROOT / "vault").exists():  # case-insensitive disk, the macOS default
+    shouted = isolated.ROOT / "vault" / "ÜBER.MD"
+    check("another case finds the note under its real name", settings.vault_relpath(shouted) == "Über.md", settings.vault_relpath(shouted))
+    probe_code = f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); import settings; print(settings.vault_relpath(settings.Path(sys.argv[1])))"
+    lower = isolated.ROOT / "lower.toml"
+    lower.write_text(f'vault = "{isolated.ROOT}/vault"\n', encoding="utf-8")
+    out = subprocess.run([sys.executable, "-B", "-c", probe_code, str(real)], capture_output=True, text=True, env={**os.environ, "COEDIT_CONFIG": str(lower)})
+    check("a vault configured in another case still holds its notes", out.stdout.strip() == "Über.md", out.stdout + out.stderr)
+    handle = wm.write_guard.register(shouted)
+    for label, call in (("Write", {"tool_name": "Write", "tool_input": {"file_path": str(shouted)}}),
+                        ("shell redirect", {"tool_name": "Bash", "tool_input": {"command": f"echo x > '{shouted}'"}})):
+        out = run("write_guard.py", stdin=json.dumps({**call, "cwd": "/"}))
+        check(f"the hook denies a {label} in another case", '"deny"' in out.stdout and "Über.md" in json.loads(out.stdout)["hookSpecificOutput"]["permissionDecisionReason"], out.stdout + out.stderr)
+    wm.write_guard.unregister(handle)
+else:
+    print("[skip] case-sensitive disk: spelling checks not run")
 
 # --- a config that cannot be used ---
 broken = isolated.ROOT / "broken.toml"

@@ -1649,7 +1649,7 @@ def main() -> None:
         ap.error("--lines must be >= 0")
     if args.limit is not None and args.limit < 1:
         ap.error("--limit must be >= 1")
-    path = args.file.expanduser().resolve()
+    path = args.file = write_guard.real_path(args.file)
     profile = get_profile(args.file)
     if args.command in ("suggest", "tidy") and profile is not MARKDOWN:
         ap.error(f"{args.command} is Markdown-only; Typst and LaTeX do not support CriticMarkup")

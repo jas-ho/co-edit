@@ -14,8 +14,14 @@ module, so a broken config never blocks unrelated tool calls."""
 import os
 import re
 import sys
-import tomllib
+import unicodedata
 from pathlib import Path
+
+if sys.version_info < (3, 11):
+    sys.exit(f"co-edit: needs Python 3.11 or newer; python3 here is {sys.version.split()[0]} ({sys.executable})")
+import tomllib
+
+from write_guard import real_path
 
 CONFIG = Path(os.environ.get("COEDIT_CONFIG") or Path.home() / ".config" / "co-edit" / "config.toml")
 # What the marker grammars accept between the parentheses, minus anything that
@@ -43,6 +49,8 @@ def read(config: Path) -> tuple[Path | None, str]:
         raise ValueError("vault must be an absolute path (~ is allowed)")
     if not folder.is_dir():
         raise ValueError(f"vault is not a folder: {vault}")
+    if not os.access(folder, os.R_OK):  # its spelling on disk could not be looked up
+        raise ValueError(f"vault cannot be read: {vault}")
     return folder, name
 
 
@@ -52,15 +60,16 @@ try:
 except ValueError as e:
     print(f"co-edit: {CONFIG}: {e}", file=sys.stderr)
     sys.exit(2)
-VAULT = VAULT_AS_GIVEN.resolve() if VAULT_AS_GIVEN else None
+VAULT = real_path(VAULT_AS_GIVEN) if VAULT_AS_GIVEN else None
 VAULT_LABEL = str(VAULT) if VAULT else f"no vault set in {CONFIG}"
 
 
 def vault_relpath(path: Path) -> str | None:
-    """The note's vault-relative POSIX path, None outside the vault or without one."""
+    """The note's path as Obsidian names it (relative to the vault, accents composed);
+    None outside the vault or without one."""
     if VAULT is None:
         return None
     try:
-        return path.resolve().relative_to(VAULT).as_posix()
+        return unicodedata.normalize("NFC", real_path(path).relative_to(VAULT).as_posix())
     except ValueError:
         return None

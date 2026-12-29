@@ -39,6 +39,7 @@ import os
 import re
 import shlex
 import sys
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -65,6 +66,31 @@ def state_dir() -> Path:
     return Path(base) if base else Path.home() / ".cache" / "coedit"
 
 
+def fold(path) -> str:
+    """Key under which macOS treats two spellings as one file: neither upper/lower
+    case nor the composed or decomposed form of an accent matters."""
+    return unicodedata.normalize("NFC", str(path)).casefold()
+
+
+def real_path(path: Path) -> Path:
+    """`path` with ~ and symlinks resolved and, on macOS, spelled as on disk.
+    Obsidian compares paths exactly, so ~/notes/A.md for ~/Notes/a.md would make
+    an open note look closed. A path that cannot be opened is only resolved."""
+    path = Path(path).expanduser().resolve()
+    if not hasattr(fcntl, "F_GETPATH"):
+        return path
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            found = fcntl.fcntl(fd, fcntl.F_GETPATH, bytes(1024))
+        finally:
+            os.close(fd)
+    except OSError:
+        return path
+    found = os.fsdecode(found.split(b"\0", 1)[0])
+    return Path(found) if fold(found) == fold(path) else path  # a hard link may answer with its other name
+
+
 def registry_dir() -> Path:
     return state_dir() / "watching"
 
@@ -79,7 +105,7 @@ def register(note: Path):
     tmp = d / f".{name}.tmp"
     fh = open(tmp, "w+")
     fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    json.dump({"path": str(note.resolve()), "pid": os.getpid()}, fh)
+    json.dump({"path": str(real_path(note)), "pid": os.getpid()}, fh)
     fh.flush()
     entry = d / f"{name}.json"
     os.replace(tmp, entry)
@@ -126,9 +152,9 @@ def names_note(token: str, note: str, cwd: str) -> bool:
     if not token:
         return False
     if "/" not in token:
-        return token == os.path.basename(note)
+        return fold(token) == fold(os.path.basename(note))
     try:
-        return canonical(token, cwd) == note
+        return fold(canonical(token, cwd)) == fold(note)
     except (OSError, RuntimeError, ValueError):
         return False
 
@@ -384,7 +410,7 @@ def python_write_targets(code: str, hit) -> list[str | None] | None:
 
 def bash_target(command: str, notes: set[str], cwd: str) -> str | None:
     command = command.replace("\\\n", " ")
-    if len(command) > MAX_COMMAND or not any(os.path.basename(n) in command for n in notes):
+    if len(command) > MAX_COMMAND or not any(fold(os.path.basename(n)) in fold(command) for n in notes):
         return None
     shell, docs = split_heredocs(command)
 
@@ -475,17 +501,21 @@ def check(payload: dict) -> str | None:
     tool = payload.get("tool_name")
     args = payload.get("tool_input") or {}
     cwd = payload.get("cwd") or os.getcwd()
+
+    def watched(target: str) -> str | None:
+        key = fold(canonical(target, cwd))
+        return next((n for n in notes if fold(n) == key), None)
+
     if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         path = args.get("file_path") or args.get("notebook_path")
-        target = canonical(path, cwd) if path else None
-        return target if target in notes else None
+        return watched(path) if path else None
     command = args.get("command")
     if not isinstance(command, str):
         return None
     if tool == "apply_patch" or command.lstrip().startswith("*** Begin Patch"):
         for target in patch_targets(command):
-            if canonical(target, cwd) in notes:
-                return canonical(target, cwd)
+            if note := watched(target):
+                return note
         return None
     if tool in ("Bash", "exec_command", "shell"):
         return bash_target(command, notes, cwd)
@@ -496,7 +526,7 @@ def deny_reason(note: str) -> str:
     return (
         f"{note} has a live co-edit watcher; a direct disk write makes Obsidian "
         "reload it and drop the user's unsaved typing. Write through the writer: "
-        f"{WRITER} answer|resolve|edit|suggest --file {shlex.quote(note)} --id ID "
+        f"{WRITER} answer|resolve|edit|suggest --file {shlex.quote(note)} --target TOKEN "
         "(see --help). To process the note read-only, pipe it in "
         "(cat note | python3 -c ...). For an intentional whole-file rewrite, "
         "ask the user to save and close the note first."
