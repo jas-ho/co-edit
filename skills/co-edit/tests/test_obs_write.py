@@ -769,7 +769,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-b-") as tmp, \
     began = ow.time.monotonic()
     result = cli(path, "show", "--id", next(ow.iter_markers(shared_big))[0])
     check("26_show_on_2000_copies_of_a_30000_character_thread", result[0] == 3 and result[1] == ""
-          and len(result[2]) < 200 and ow.time.monotonic() - began < 2, (result[2][:200], ow.time.monotonic() - began))
+          and len(result[2]) < 200 and isolated.within(ow.time.monotonic() - began, 2), (result[2][:200], ow.time.monotonic() - began))
     wide_note = "short words {>>?<<} here\n" + "w" * 300_000 + "\n"
     path.write_text(wide_note)
     store = ow.targets.store_path(path)

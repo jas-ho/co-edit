@@ -40,3 +40,12 @@ def mode_is(path: Path, mode: int) -> bool:
         print("[skip] Windows: no permission bits")
         return True
     return path.stat().st_mode & 0o777 == mode
+
+
+def within(elapsed: float, limit: float) -> bool:
+    """A speed check. Shared CI machines vary too much for the real limit, so they get
+    five times as long; the printed time shows how far off they are."""
+    if os.environ.get("CI") == "true":
+        limit *= 5
+    print(f"[time] {elapsed:.2f}s, limit {limit:g}s")
+    return elapsed < limit

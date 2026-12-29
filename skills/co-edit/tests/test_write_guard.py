@@ -140,11 +140,11 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
         "cat outline.md | python3 -c 'import sys; sys.stdout.write(sys.stdin.read())'")))
     big = "python3 -c \"open('/tmp/output','w').write('" + "A" * 80000 + "')\""
     t0 = time.monotonic()
-    check("long unrelated command is fast and allowed", not denied(bash(big)) and time.monotonic() - t0 < 1.0)
+    check("long unrelated command is fast and allowed", not denied(bash(big)) and isolated.within(time.monotonic() - t0, 1))
     big_named = "python3 -c \"s=open('outline.md').read(); open('/tmp/o','w').write('" + "A" * 80000 + "')\""
     t0 = time.monotonic()
     denied(bash(big_named))
-    check("long command naming the note stays fast", time.monotonic() - t0 < 1.0)
+    check("long command naming the note stays fast", isolated.within(time.monotonic() - t0, 1))
 
     # comments and quoting (realistic forms; adversarial ones are documented limits)
     check("deny: write after a comment with an apostrophe", denied(bash("# don't touch 'this\npython3 -c \"open('outline.md','w').write('x')\"")))

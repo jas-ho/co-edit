@@ -350,7 +350,7 @@ big = near_misses(adversarial_text, P.MARKDOWN)
 elapsed = time.perf_counter() - t0
 check(
     f"timing: 5k adversarial lines scanned in {elapsed:.2f}s (< 1s)",
-    elapsed < 1.0,
+    isolated.within(elapsed, 1),
     f"{elapsed:.2f}s, {len(big)} near-misses",
 )
 check(
@@ -390,7 +390,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-nearmiss-fullpath-") as _fp_tmp:
     check(
         f"timing: full-path (extract_markers + extract_near_misses) on a 5k-line "
         f"file with ~200 markers and ~100 headings in {fp_elapsed:.2f}s (< 2s)",
-        fp_elapsed < 2.0,
+        isolated.within(fp_elapsed, 2),
         f"{fp_elapsed:.2f}s, {len(fp_markers)} markers, {len(fp_near)} near-misses",
     )
     check(

@@ -323,12 +323,12 @@ began = time.time()
 minted = t.mint_many(big, MARKDOWN, big_note, items(big), lambda c: True)
 mint_s = time.time() - began
 check("26_mint_2000_copies_with_line_witness_and_10000_records_under_2s",
-      mint_s < 2 and all(tok for tok, _ in minted) and t.load(big_note, minted[7][0])["lines"], f"{mint_s:.2f}s")
+      isolated.within(mint_s, 2) and all(tok for tok, _ in minted) and t.load(big_note, minted[7][0])["lines"], f"{mint_s:.2f}s")
 began = time.time()
 binding = t.load(big_note, minted[1500][0])
 found = t.match(big, MARKDOWN, binding, items(big))
 match_s = time.time() - began
-check("26_load_and_match_over_2000_candidates_under_2s", match_s < 2 and found[0].span == items(big)[1500][1].span, f"{match_s:.2f}s")
+check("26_load_and_match_over_2000_candidates_under_2s", isolated.within(match_s, 2) and found[0].span == items(big)[1500][1].span, f"{match_s:.2f}s")
 shared = "Lead. {==" + "h" * 5000 + "==}" + "{>>?<<}" * 200 + " tail text after."
 shared_note = NOTE.with_name("shared.md")
 t.store_path(shared_note).write_text(json.dumps({"v": 1, "records": {
@@ -337,12 +337,12 @@ began = time.time()
 shared_tokens = t.mint_many(shared, MARKDOWN, shared_note, items(shared), lambda c: True)
 check("26_200_comments_on_one_long_thread_with_10000_records", all(tok for tok, _ in shared_tokens)
       and t.match(shared, MARKDOWN, t.load(shared_note, shared_tokens[150][0]), items(shared))[0].span == items(shared)[150][1].span
-      and time.time() - began < 2, f"{time.time() - began:.2f}s")
+      and isolated.within(time.time() - began, 2), f"{time.time() - began:.2f}s")
 huge = "Lead. {==" + "h" * 30000 + "==}" + "{>>?<<}" * 2000 + " tail."
 began = time.time()
 over = t.mint_many(huge, MARKDOWN, shared_note, items(huge), lambda c: True)
 check("26_over_the_work_limit_gives_no_token_fast", all(r == (None, "target-too-costly") for r in over)
-      and time.time() - began < 2, f"{time.time() - began:.2f}s")
+      and isolated.within(time.time() - began, 2), f"{time.time() - began:.2f}s")
 
 # --- renewal (16b): the shift branch and the moved-P evidence case -------------------------
 # No writer command inserts before the marker, so the shift branch is exercised directly.
@@ -393,14 +393,14 @@ began = time.time()
 event_toks = wm.event_tokens(shared_raw, MARKDOWN, wm.build_pattern(None), None, event_note, shared_ids, True)
 event_text = wm.format_group_event(("CRITIC", "?"), [(m, "open", None) for m in shared_ids], 199, event_note, event_toks)
 event_s = time.time() - began
-check("26_watcher_event_on_200_comments_of_one_thread_under_2s", event_s < 2 and event_text.count(" target t") == 200,
+check("26_watcher_event_on_200_comments_of_one_thread_under_2s", isolated.within(event_s, 2) and event_text.count(" target t") == 200,
       f"{event_s:.2f}s")
 huge_raw = wm.Snapshot(huge)
 huge_ids = [m for m, _, _ in wm.iter_markers(huge_raw)]
 began = time.time()
 huge_toks = wm.event_tokens(huge_raw, MARKDOWN, wm.build_pattern(None), None, event_note, huge_ids, True)
 huge_text = wm.format_group_event(("CRITIC", "?"), [(m, "open", None) for m in huge_ids], 1999, event_note, huge_toks)
-check("26_over_limit_event_prints_the_no_token_hint_fast", time.time() - began < 2
+check("26_over_limit_event_prints_the_no_token_hint_fast", isolated.within(time.time() - began, 2)
       and huge_text.split("\n")[-1].startswith("  writer: no copy has a target token (too costly)"), f"{time.time() - began:.2f}s")
 
 print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall target checks passed")
