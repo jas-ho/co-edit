@@ -48,8 +48,8 @@ WRITER = "python3 ~/.claude/skills/co-edit/scripts/obs_write.py"
 
 def sandboxed() -> bool:
     """True inside a macOS seatbelt (Claude Code's Bash and Monitor sandbox,
-    Codex's sandbox), where the obsidian CLI cannot run. Other platforms have
-    no Obsidian here, so they report False."""
+    Codex's sandbox), where the obsidian CLI cannot run. Sandboxes on other
+    platforms are not detected."""
     if sys.platform != "darwin":
         return False
     import ctypes

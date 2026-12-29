@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 2 tests: the profile seam (dispatch, tri-state sign-off, markdown
+"""Tests: the profile seam (dispatch, tri-state sign-off, markdown
 equivalence) and the typst profile (contract fixtures, scanner invariants).
 
 Self-contained: same importlib pattern and plain-assert style as
@@ -63,7 +63,7 @@ dispatch_cases = [
     ("NOTE.MD", None, "markdown"),
     ("paper.typ", None, "typst"),
     ("PAPER.TYP", None, "typst"),
-    # `.tex` is claimed by the latex profile since Phase 3 (its own suite,
+    # `.tex` is claimed by the latex profile (its own suite,
     # tests/test_latex.py, owns the behavior; this is the dispatch check)
     ("paper.tex", None, "latex"),
     ("paper.TeX", None, "latex"),
@@ -194,7 +194,7 @@ try:
         f"{guard_rel!r} {reason!r}",
     )
 
-    # Since Phase 3 a .tex dispatches to the latex profile, so the PROFILE gate
+    # A .tex dispatches to the latex profile, so the PROFILE gate
     # covers the default path. The extension escape hatch is what still refuses
     # the probe when the markdown profile (cursor_probe=True) is FORCED onto a
     # .tex with `--profile markdown` — that is the case it exists for now.
@@ -1245,7 +1245,7 @@ with tempfile.TemporaryDirectory() as temp:
     check("CLI archive content inert, PAUSE active", any('1 content' in line for line in lines) and any('PAUSE present' in line for line in lines) and not any('[CRITIC]' in line and 'old' in line for line in lines))
 
 
-# Duplicate identity (16.10.2026): answered-ness from the thread, groups from counts.
+# Duplicate identity: answered-ness from the thread, groups from counts.
 claude = '{author="Claude">>CLAUDE(x): yes<<}'
 for raw, answered in (("{>>q<<}" + claude, True), ("{>>q<<} \t" + claude, True),
                       ("{>>q<<} {>>more<<}" + claude, True),          # Claude replied after a later reply

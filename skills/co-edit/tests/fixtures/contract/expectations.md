@@ -1,10 +1,8 @@
 # Contract expectations
 
 What a correct profile must extract from each fixture in this directory.
-Written BEFORE the Phase 2 implementation, as the seam's acceptance contract;
-rewritten for the minimized-exclusions change (markers fire everywhere except
-quoted spans), with the fixture files themselves left byte-for-byte unchanged
-so every line number quoted below still lines up with `grep -n`.
+Markers fire everywhere except in quoted spans. Keep the fixture files
+unchanged: the line numbers quoted below refer to them.
 
 Conventions:
 
@@ -19,9 +17,7 @@ Conventions:
   runs with sign-off active.
 
 `sample.md` and `sample.typ` are asserted by `tests/test_profiles.py`.
-`sample.tex` was written in Phase 2 to pressure-test the interface before the
-LaTeX profile existed; since Phase 3 it is asserted by `tests/test_latex.py`,
-unchanged and unweakened. Scanner cases the fixture does not carry (minted
+`sample.tex` is asserted by `tests/test_latex.py`. Scanner cases the fixture does not carry (minted
 `\end` lookalikes, unterminated environments, `\lstinline[opts]`) are asserted
 from inline strings in that suite rather than by extending this fixture, so the
 line numbers quoted below stay stable.
@@ -81,8 +77,7 @@ text, so nothing inside the fence can become a heading.
 
 ## sample.typ — typst profile
 
-Markers fire **anywhere on any line**: the former `^[ \t]*//` standalone anchor
-is gone. Trailing comments, `///` doc comments, string literals, `/* */` block
+Markers fire **anywhere on any line**: trailing comments, `///` doc comments, string literals, `/* */` block
 comments and multi-line raw blocks all carry markers.
 
 ### Markers (permissive mode, sign-off `;;` active — the typst default)
@@ -163,8 +158,8 @@ exactly (Top/1, Sub/2, Other/2), minus the dropped title.
 and every raw region, is length-preserving, and preserves every newline
 position — same contract as the markdown rule table. It does **not** blank
 `//` line comments: markers *are* line comments, so they have to survive to
-heading collection, which blanks them itself. Since the minimized-exclusions
-change this function feeds heading collection ONLY; the marker pass uses
+heading collection, which blanks them itself.
+This function feeds heading collection ONLY; the marker pass uses
 `blank_quoted_spans`.
 
 ---
@@ -255,8 +250,8 @@ environments (whole `\begin`-line through `\end`-line) and inline
 position — same contract as markdown and typst. It does **not** blank `%`
 comments: markers *are* comments. Heading collection blanks them itself when
 locating sectioning commands, then reads titles from the un-blanked text so
-LaTeX's comment-eats-the-newline rule can be honored. Since the
-minimized-exclusions change this function feeds heading collection ONLY.
+LaTeX's comment-eats-the-newline rule can be honored.
+This function feeds heading collection ONLY.
 
 `blank_quoted_spans` (the marker view) implements a strict subset: inline
 verbatim COMMANDS only, with the `\lstinline[opts]` option block scanned

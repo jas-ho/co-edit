@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 3 tests: the LaTeX profile — scanner (backslash parity, verbatim
+"""Tests: the LaTeX profile — scanner (backslash parity, verbatim
 environments and commands), marker grammar, and heading extraction.
 
 Self-contained, plain-assert style, no pytest dependency — same shape as

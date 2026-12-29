@@ -256,10 +256,10 @@ check(
     rows("= D\n\n// TODO(robin):\n", P.TYPST, ";;"),
 )
 check(
-    "empty body: `// todo(j): ;;` is only the sign-off symbol — even fixing"
+    "empty body: `// todo(r): ;;` is only the sign-off symbol — even fixing"
     " the case wouldn't make it fire",
-    rows("= D\n\n// todo(j): ;;\n", P.TYPST, ";;") == [],
-    rows("= D\n\n// todo(j): ;;\n", P.TYPST, ";;"),
+    rows("= D\n\n// todo(r): ;;\n", P.TYPST, ";;") == [],
+    rows("= D\n\n// todo(r): ;;\n", P.TYPST, ";;"),
 )
 check(
     "reserved-prefix family: CLAUDE-NOTE / CLAUDE_X are never near-misses either",
@@ -269,7 +269,7 @@ check(
     + rows("# H\n\n<!-- CLAUDE_X(id): y -->\n", P.MARKDOWN),
 )
 check("empty body before first sign-off has no fixable near-miss",
-      rows("// todo(j): ;; reply ;;\n", P.TYPST, ";;") == [])
+      rows("// todo(r): ;; reply ;;\n", P.TYPST, ";;") == [])
 
 
 # =====================================================================
@@ -314,9 +314,9 @@ check(
 )
 check(
     "occurrence: counted per (reason, text), not globally",
-    near_misses("<!-- TODO: x -->\n<!-- todo(j): x -->\n", P.MARKDOWN).keys()
+    near_misses("<!-- TODO: x -->\n<!-- todo(r): x -->\n", P.MARKDOWN).keys()
     == {("no-author", "x", 0), ("lowercase-type", "x", 0)},
-    sorted(near_misses("<!-- TODO: x -->\n<!-- todo(j): x -->\n", P.MARKDOWN)),
+    sorted(near_misses("<!-- TODO: x -->\n<!-- todo(r): x -->\n", P.MARKDOWN)),
 )
 check(
     "payload: 1-based line number and the raw line truncated to 80 chars",

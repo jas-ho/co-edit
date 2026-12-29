@@ -75,8 +75,7 @@ check(
 )
 
 raw = anchor_fixture.read_text(encoding="utf-8")
-# The Anchor rule is a MARKER-view exclusion only (`_markdown_blank_quoted_spans`)
-# since the minimized-exclusions change: it is not in MARKDOWN_EXCLUSION_RULES,
+# The Anchor rule is a MARKER-view exclusion only (`_markdown_blank_quoted_spans`): it is not in MARKDOWN_EXCLUSION_RULES,
 # which feeds heading collection only, and an `**Anchor:**` line was never a
 # heading anyway. So this characterization runs against the marker view, not
 # `strip_excluded_regions`.
@@ -298,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-ack-b-") as tmp:
             check("ack_legacy_timestamp_is_not_refreshed", wm.read_acks(ack) == {"legacy"})
         with patch.object(wm.time, "time", return_value=1301):
             check("ack_lock_ignores_tmpdir_and_sidecar_replacement", wm.ack_lock_path(ack) == wm.ack_lock_path(ack.parent / "." / ack.name)
-                  and str(wm.ack_lock_path(ack)).startswith(str(Path.home() / ".cache" / "coedit" / "locks")))
+                  and str(wm.ack_lock_path(ack)).startswith(str(isolated.ROOT / "state" / "locks")))
             check("ack_expiry_deletes_empty_file_and_keeps_lock_outside_vault", not wm.read_acks(ack)
                   and not ack.exists() and wm.ack_lock_path(ack).exists() and not Path(str(ack) + ".lock").exists())
 
@@ -737,7 +736,7 @@ try:
     check("s8: ack file deleted after consumption", not ack_path8.exists())
     w8.stop()
 
-    # --- Scenario 8b: a new duplicate added before an answered one (smoke test 16.10.2026) ---
+    # --- Scenario 8b: a new duplicate added before an answered one ---
     f8b = SCRATCH / "e2e_s8b.md"
     claude8b = '{author="Claude">>CLAUDE(x): because<<}'
     f8b.write_text("| Anna | a |\n| --- | --- |\n| Clara | b {>>wdym?<<}" + claude8b + " |\n", encoding="utf-8")
@@ -765,7 +764,7 @@ try:
     check("s8b: no per-id '-' after grace", not any(l.startswith("- ") for l in stdout_text(w8b)), f"stdout={stdout_text(w8b)}")
     w8b.stop()
 
-    # --- Scenario 8c: two copies deleted, one restored within grace (review 16.10.2026) ---
+    # --- Scenario 8c: two copies deleted, one restored within grace ---
     f8c = SCRATCH / "e2e_s8c.md"
     two8c = "<!-- TODO(robin): twin -->\n<!-- TODO(robin): twin -->\n"
     f8c.write_text(two8c, encoding="utf-8")
@@ -816,7 +815,7 @@ try:
     check("s8c2: the unacked tombstoned copy keeps the group event", ts8c2 is not None, f"stdout={stdout_text(w8c2)}")
     w8c2.stop()
 
-    # --- Scenario 8d: a writer ack must not outlive a regrouping (review 16.10.2026) ---
+    # --- Scenario 8d: a writer ack must not outlive a regrouping ---
     f8d = SCRATCH / "e2e_s8d.md"
     line8d = "<!-- TODO(robin): trio -->\n"
     f8d.write_text(line8d * 2, encoding="utf-8")

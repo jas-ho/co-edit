@@ -34,7 +34,7 @@ OBS_WRITE_NO_WAIT=1 is for tests only.
 
 The write transaction reads its snapshot and edit from a temp file: the obsidian
 CLI dropped eval code above ~8k characters and larger calls took the running
-Obsidian down (measured 2026-09-28), so no eval code may exceed EVAL_CODE_MAX.
+Obsidian down, so no eval code may exceed EVAL_CODE_MAX.
 
 Transport failures get at most three writes with two-second recovery backoffs.
 A particular edit's exact result or unique neighborhood confirms recovery;
@@ -206,7 +206,9 @@ def journal(entry: dict) -> None:
     entry["ts"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     try:
         JOURNAL.parent.mkdir(parents=True, exist_ok=True)
-        with JOURNAL.open("a", encoding="utf-8") as f:
+        # Owner only: it holds text from the user's documents. fchmod covers an existing file.
+        with open(JOURNAL, "a", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+            os.fchmod(f.fileno(), 0o600)
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError as e:
         print(f"obs-write: WARNING: journal write failed: {e}", file=sys.stderr)
@@ -215,7 +217,7 @@ def journal(entry: dict) -> None:
 def obsidian_eval(code: str) -> tuple[bool, str, str]:
     """(rc_ok, stdout, stderr). Gate and write probes accept a valid sentinel on stdout
     even when rc_ok is False (transient Electron helper noise can fail the exit code
-    after the eval ran, observed 2026-07-13); recovery reads require rc_ok."""
+    after the eval ran); recovery reads require rc_ok."""
     argv = eval_argv(code)
     size = len(argv[-1].encode("utf-8"))
     if size > EVAL_CODE_MAX:  # never sent: see EVAL_CODE_MAX
@@ -398,7 +400,7 @@ def wait_gates(path: Path, rel: str | None, quiet_s: float) -> tuple[Probe, str]
             return probe, "test-bypass"
         # Obsidian syncs panes within 10 ms, so text that differs for PANES_PERSIST_S is
         # treated as real divergence: a conservative threshold, since a background window's
-        # throttled timers can delay the sync longer (observed 08.10.2026).
+        # throttled timers can delay the sync longer.
         if state != "diverged":
             diverged_since = None
         elif diverged_since is None:
@@ -474,7 +476,7 @@ def eval_write(rel: str, before: str, edit: Edit, txid: str | None = None,
     `guard` (an ID write's thread_scope and the edit span) replaces the target
     there: a focused cursor or selection strictly inside any of them refuses."""
     # Live Preview edits a table row holding the cursor through its own cell editor, which
-    # rewrites the row in steps (smoke test 16.10.2026): a cursor anywhere in that row refuses.
+    # rewrites the row in steps: a cursor anywhere in that row refuses.
     row = table_rows(before, edit)
     row = [utf16_offset(before, row[0]), utf16_offset(before, row[1])] if row else None
     payload = json.dumps({"rel": rel, "id": txid or uuid.uuid4().hex, "snapshot": before,
@@ -500,7 +502,7 @@ def eval_write(rel: str, before: str, edit: Edit, txid: str | None = None,
 # row in both texts (at most 3 spaces of indent, outside fenced code and frontmatter) that keeps the text around its outer
 # pipes exactly and ignore spaces/tabs at inner cell edges; a table's delimiter row (the
 # row after its first) also ignores dash counts. Obsidian's Live Preview table editor
-# re-pads a table inside the same change (16.10.2026), which is not an edit.
+# re-pads a table inside the same change, which is not an edit.
 PAD_JS = re.sub(r"\s*\n\s*", "", r"""const cs=r=>{const o=[];let c='',e=!1;for(const h of r){if(h==='|'&&!e){o.push(c);c=''}else c+=h;e=h==='\\'&&!e}
   o.push(c);return o};
 const ks=R=>{const iR=r=>/^ {0,3}\|/.test(r),eg=x=>x.replace(/^[ \t]+|[ \t]+$/g,'');let fc='',fm=R[0]==='---';
@@ -923,11 +925,11 @@ CRITIC_DELIMITER_RE = re.compile(
 # Track Changes (2.3.0) rebuilds its review panel from scratch on every save of the note
 # shown there: each Reply/Comment textarea is recreated without focus, and refilled from a
 # draft keyed by the absolute offset of its thread (a suggestion's Comment box: of the
-# suggestion), so any length change before that offset renders it empty (23.11.2026).
+# suggestion), so any length change before that offset renders it empty.
 # `replyBusy(p, text)` names a box the write would cost: a focused one in a focused window
 # (later keystrokes would be dropped; a box stays its document's activeElement after the
 # user switches to another window or app, and every thread card mounts an empty Reply box,
-# so an idle one there blocked every write, 02.12.2026), or one holding text unless the edit starts at or after the end of
+# so an idle one there must not block every write), or one holding text unless the edit starts at or after the end of
 # the mark its key opens (the thread's root comment, or the suggestion: its own opener at
 # the key, read with the writer's CriticMarkup grammar, and that opener's closer), which keeps the
 # key and the mark. An unknown key, or a panel showing other text than `text`, is at

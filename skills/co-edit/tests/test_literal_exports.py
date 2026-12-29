@@ -1,4 +1,4 @@
-"""Reduced shapes from hook-denials.json, with content and paths anonymized."""
+"""Shapes of real commands that only read a watched note and must be allowed."""
 import isolated  # noqa: F401  (first: temporary config, vault and state)
 import importlib.util
 from pathlib import Path

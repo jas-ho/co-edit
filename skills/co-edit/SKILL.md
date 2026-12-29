@@ -259,4 +259,4 @@ The monitor's name/description identifies its file. On a watcher exit, report th
 
 For a missing event, inspect stderr for `# near-miss:` and report the observed reason. Removal-grace state does not survive a watcher restart, so reconcile current markers and recorded work even if no removal event arrived.
 
-Keep `.*.coedit-acks` locally ignored through the repository's `.git/info/exclude`, not its shared `.gitignore`. These files suppress self-removal notifications; they are not an edit log or evidence that a write succeeded.
+Keep `.*.coedit-acks` out of git through the user's global gitignore or the repository's `.git/info/exclude`, not its shared `.gitignore`. These files suppress self-removal notifications; they are not an edit log or evidence that a write succeeded.

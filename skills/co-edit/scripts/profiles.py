@@ -14,7 +14,7 @@ The shared interface:
     candidates(raw, view, pattern)
                             innermost complete comments within one syntax;
                             unfinished outers ignored; across syntaxes the
-                            outer complete comment owns (legacy HTML-in-critic)
+                            outer complete comment owns (HTML inside critic)
     name                    profile id, also the `--profile` value
     extensions              lowercased, dotted extensions claimed by dispatch
     build_pattern(prefixes, relaxed=False)
@@ -60,8 +60,8 @@ spurious one.
 
 Heading collection keeps the FULL exclusion machinery, because `# comment` in a
 bash fence or `\\section` inside a verbatim body must not become "under heading
-X" enrichment. That is why `strip_excluded_regions` and its rule tables survive
-unchanged even though the marker pass no longer uses them.
+X" enrichment. That is why `strip_excluded_regions` and its rule tables exist
+even though the marker pass does not use them.
 
 `blank_quoted_spans` fills with an OPAQUE character (`QUOTED_SPAN_FILLER`,
 U+0001), not spaces: the marker patterns' lazy text groups are wrapped in
@@ -95,7 +95,7 @@ MARKER_CLOSE = "-->"
 
 # Extensions the Obsidian cursor guard is never available for, regardless of
 # which profile ends up handling them. This is deliberately NOT the same test
-# as `profile.cursor_probe`: since Phase 3 both `.tex` and `.typ` dispatch to
+# as `profile.cursor_probe`: both `.tex` and `.typ` dispatch to
 # profiles whose `cursor_probe` is already False, so the hatch is redundant on
 # the default path — but it is the only thing left when a profile is FORCED
 # onto one of these files (`--profile markdown ~/Notes/paper.tex`), where
@@ -464,8 +464,7 @@ def _markdown_build_pattern(prefixes: list | None, relaxed: bool = False) -> re.
        2+-uppercase-letter prefix AND requires the author parenthetical
        ``(name)``. Case-sensitive on the prefix. This is the safety net
        against false-positives from normal HTML comments and boilerplate.
-       Matches typical text-expander output (`,a`, `,q`, etc. all produce
-       `<!-- PREFIX(robin): text -->`).
+       Matches `<!-- PREFIX(robin): text -->`.
 
     2. **Closed list (``--prefixes A,B,C``)**: matches exactly those
        prefixes, case-insensitive, author parenthetical optional. Use this
@@ -1174,7 +1173,7 @@ _LATEX_HEADING_RE = re.compile(
     r"\*?(?![A-Za-z])"
 )
 
-# LEVEL NORMALIZATION (judgment call, Phase 3):
+# LEVEL NORMALIZATION (judgment call):
 #
 # These are LaTeX's own sectioning numbers, used unshifted. `\section` is 1 and
 # `\subsection` is 2 — which is what `tests/fixtures/contract/expectations.md`
@@ -1654,7 +1653,7 @@ def _latex_collect_headings(cleaned_text: str, include_title=False) -> list:
     cleaned text itself, where comments are still present — see
     `_latex_read_title` for why that matters.
 
-    NO single-top-level drop (judgment call, Phase 3). Markdown and typst drop
+    NO single-top-level drop (judgment call). Markdown and typst drop
     a lone level-1 heading because a lone `# Title` / `= Title` IS the document
     title. LaTeX documents put their title in `\\title{...}`, which is not a
     heading at all, so a lone `\\section` is a real section — dropping it would

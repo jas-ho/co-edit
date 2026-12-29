@@ -131,6 +131,13 @@ if node:
         js = f"let ran = 0; const app = {{vault: {{adapter: {{basePath: {json.dumps(base)}}}}}}}; const out = {code}; console.log(out, ran);"
         out = subprocess.run([node, "-e", js], capture_output=True, text=True)
         check(f"a vault at {'the configured' if want == 'answer 1' else 'another'} path answers {want}", out.stdout.strip() == want, out.stderr)
+    for ours, theirs in (("NFC", "NFD"), ("NFD", "NFC")):
+        configured = settings.Path(unicodedata.normalize(ours, "/v/Café"))
+        with patch.object(wm, "VAULT", configured), patch.object(wm, "VAULT_AS_GIVEN", configured):
+            code = wm.eval_argv("'answer'")[3].removeprefix("code=")
+        js = f"const app = {{vault: {{adapter: {{basePath: {json.dumps(unicodedata.normalize(theirs, '/v/Café'))}}}}}}}; console.log({code});"
+        out = subprocess.run([node, "-e", js], capture_output=True, text=True)
+        check(f"a vault configured as {ours} is the same vault when Obsidian says {theirs}", out.stdout.strip() == "answer", out.stdout + out.stderr)
 # A stand-in `obsidian` on PATH: whatever it answers, short of a real probe result,
 # the note keeps its content and the writer does not report success.
 with tempfile.TemporaryDirectory() as bin_dir:

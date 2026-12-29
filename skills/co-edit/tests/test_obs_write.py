@@ -198,8 +198,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-") as tmp, \
     big = "x" * 70000 + "\n"
     with patch.object(ow, "obsidian_eval", side_effect=lambda c: (seen.update(code=c, payload=payload(c)), (True, "=> OK:1", ""))[1]):
         ow.eval_write("note.md", big, ow.Edit(0, 1, "y", "replace"))
-    # Constant size, whatever the note: a quarter of the CLI cap stays free for growth (a
-    # third until the review-panel guard, 23.11.2026, whose code travels in the payload).
+    # Constant size, whatever the note: a quarter of the CLI cap stays free for growth.
     check("large_note_keeps_eval_code_small", len(seen["code"].encode()) < ow.EVAL_CODE_MAX * 3 // 4 and seen["payload"]["snapshot"] == big)
     with patch.object(ow.subprocess, "run") as direct_run:
         oversized = ow.obsidian_eval("1+" * 5000 + "1")
@@ -417,6 +416,14 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-") as tmp, \
     entry = ow.read_journal()[0][-1]
     check("span_caps_preserve_lengths_and_truncation_flags", result[0] == 0 and len(entry["old"]) == len(entry["new"]) == 4096
           and (entry["old_chars"], entry["new_chars"]) == (5000, 5001) and entry["old_truncated"] and entry["new_truncated"])
+    for label, mode in (("new", None), ("existing", 0o644)):
+        private = Path(tmp) / f"private-{label}.jsonl"
+        if mode:
+            private.touch()
+            private.chmod(mode)
+        with patch.object(ow, "JOURNAL", private):
+            ow.journal({"op": "test"})
+        check(f"{label}_journal_is_readable_by_its_owner_only", private.stat().st_mode & 0o777 == 0o600)
     check("journal_append_keeps_existing_bytes", ow.JOURNAL.read_bytes().startswith(existing))
     ow.journal(row(detail="z" * 9000))
     entry = ow.read_journal()[0][-1]
@@ -586,7 +593,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-b-") as tmp, \
         lit_id = next(ow.iter_markers(raw, prof, signoff=";;" if prof.default_signoff else None))[0]
         check("answer_inside_literal_refuses_" + name, refused(raw, command="answer", marker_id=lit_id, file=f) == "answer-inside-literal")
     check("suggest_standalone_line_becomes_insertion", changed("  " + request, "suggest", scope="line", new="New") == "{++New++}" + request)
-    for delimiter in ("{++", "++}", "{--", "--}", "{~~", "~>", "~~}", "{==", "==}", "{>>", "<<}", '{author="J">>'):
+    for delimiter in ("{++", "++}", "{--", "--}", "{~~", "~>", "~~}", "{==", "==}", "{>>", "<<}", '{author="R">>'):
         check("suggest_nested_delimiters_refuse", refused(request, command="suggest", marker_id=mid, new=delimiter) == "suggestion-nested-delimiter")
     source = "{>>tighten\nthis<<}"
     multi_id = next(ow.iter_markers(source))[0]
@@ -691,7 +698,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-b-") as tmp, \
     result = cli(path, "show", "--target", tok_pair)
     check("show_sole_survivor_is_not_marked", result[0] == 0 and result[1].startswith("1 copy of")
           and "indistinguishable" not in result[1] and "same target" not in result[1], result[1])
-    # A renewed (wider) token: show compares and displays with the token's own window (final review).
+    # A renewed (wider) token: show compares and displays with the token's own window.
     para2 = "lead words " * 8 + "gamma two {>>?<<} " + "more words " * 8
     one2 = "Intro.\n\n" + para2 + "\n\nOutro.\n"
     path.write_text(one2)
@@ -731,7 +738,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-b-") as tmp, \
     excerpt_g = [json.loads(l.removeprefix("  excerpt: ")) for l in result[1].split("\n") if l.startswith("  excerpt: ")]
     check("show_old_token_excerpt_covers_the_grown_thread", result[0] == 0 and "no longer matches" in result[1]
           and bool(excerpt_g) and long_reply in excerpt_g[0][2], result[1])
-    # show --lines says when markup spanning lines withholds the line witness (final review).
+    # show --lines says when markup spanning lines withholds the line witness.
     spanned_note = "Lead {++open\nmiddle words {>>?<<} and some more\nclose++} tail\n"
     path.write_text(spanned_note)
     comment_id = next(m for m, q, _ in ow.iter_markers(spanned_note) if q[0] == "CRITIC")
@@ -971,14 +978,14 @@ with tempfile.TemporaryDirectory(prefix="coedit-target-") as tmp, \
     with patch.object(ow, "eval_write_with_retry", return_value=("ok-landed", "confirmed by landed-check", "")):
         result = cli(path, "answer", "--id", ow.iter_markers(three).__next__()[0], "--content", "x", probe=probe)
     check("recovery_confirmed_write_prints_only_ok", result[:3] == (0, "ok\n", ""), result[:3])
-    # A re-padded editor result is success but not the predicted note: no renewal (final review).
+    # A re-padded editor result is success but not the predicted note: no renewal.
     for status, renews in (("ok-padded", False), ("ok", True), ("ok-exact", True)):
         path.write_text(three)
         probe = ow.Probe("clean", ow.fnv1a32(three), three)
         with patch.object(ow, "eval_write_with_retry", return_value=(status, "detail", "")):
             result = cli(path, "answer", "--id", ow.iter_markers(three).__next__()[0], "--content", "x", probe=probe)
         check(f"renewal_only_after_an_exact_result ({status})", result[0] == 0 and ("renew: " in result[1]) is renews, result[:3])
-    # Spanning markup that now touches the line refuses highlight and line replacements too (final review).
+    # Spanning markup that now touches the line refuses highlight and line replacements too.
     hl_line = "First line.\nSome lead words {==foo==}{>>tighten<<} and the rest of it.\nLast line.\n"
     hl_id = next(ow.iter_markers(hl_line))[0]
     wrapped_hl = hl_line.replace("First line.\n", "First {++line.\n").replace("\nLast line.", "\nLast++} line.")  # outside the window
@@ -1060,8 +1067,8 @@ with tempfile.TemporaryDirectory(prefix="coedit-target-") as tmp, \
     # 21: Typst and LaTeX targets. The answer goes on its own line after the marker's line; text after
     # the sign-off reaching past the window puts that insertion beyond it, so it needs the line.
     tail_words = " and then " + "more words " * 5
-    for name, text in (("typ", "= T\nSome long text here first // NOTE(j): check this ;;" + tail_words + "\n"),
-                       ("tex", "\\section{T}\nSome long text here first % NOTE(j): check this ;;" + tail_words + "\n")):
+    for name, text in (("typ", "= T\nSome long text here first // NOTE(r): check this ;;" + tail_words + "\n"),
+                       ("tex", "\\section{T}\nSome long text here first % NOTE(r): check this ;;" + tail_words + "\n")):
         note_path = Path(tmp) / f"note.{name}"
         profile = ow.get_profile(note_path)
         nid = next(ow.iter_markers(text, profile, signoff=";;"))[0]
@@ -1082,10 +1089,10 @@ with tempfile.TemporaryDirectory(prefix="coedit-target-") as tmp, \
             outcome = str(e)
         check(f"21_{name}_line_edit_without_line_witness_refuses", outcome == "target-line-changed", outcome)
 
-    # Pre-existing bugs fixed on this branch: a leading BOM shifted the literal-region check by one
-    # (answer refused answer-inside-literal), and the disk writer turned CRLF notes into LF.
+    # A leading BOM must not shift the literal-region check by one (answer would refuse
+    # answer-inside-literal), and the disk writer must keep CRLF line ends.
     for name, data in (("bom.md", "﻿First line words {>>q1?<<} tail here\nSecond line {>>q2?<<} more\n"),
-                       ("bom.typ", "﻿First line words // NOTE(j): q1 ;;\nSecond line // NOTE(j): q2 ;;\n")):
+                       ("bom.typ", "﻿First line words // NOTE(r): q1 ;;\nSecond line // NOTE(r): q2 ;;\n")):
         bom_path = Path(tmp) / name
         bom_path.write_bytes(data.encode("utf-8"))
         prof = ow.get_profile(bom_path)
@@ -1110,7 +1117,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-target-") as tmp, \
                  "--content", "x", "--allow-outside-vault")
     check("mixed_line_endings_refuse_unchanged", result[0] == 3 and "mixed-line-endings" in result[2]
           and crlf_path.read_bytes() == mixed, result[:3])
-    # Coverage from the commit review: exact placement, a literal region in a BOM note, an embedded CR.
+    # Exact placement, a literal region in a BOM note, an embedded CR.
     bom_md = Path(tmp) / "bom.md"
     after_bom = bom_md.read_bytes().decode("utf-8")
     ids_bom = [m for m, _, _ in ow.iter_markers(after_bom)]
@@ -1197,7 +1204,7 @@ for opener, closer in (('{date="2026-10-15"--', "--}"), ('{date="2026-10-15"++',
 for source in ('{date="2026-10-15"--first\nold--} old ' + request, '{date="2026-10-15"--first\nline--} old words ' + request):
     check("multiline_mark_touching_the_line_refuses_suggest_old " + source[19:30],
           refused(source, command="suggest", marker_id=pid, old="old", new="new") == "target-line-changed")
-for delimiter in ('{date="x"++', '{date="x"--', '{author="J" date="x"~~', '{date="x"==', '{=+', '{date="x"=+', "+=}"):
+for delimiter in ('{date="x"++', '{date="x"--', '{author="R" date="x"~~', '{date="x"==', '{=+', '{date="x"=+', "+=}"):
     check("stamped_opener_in_new_refuses " + delimiter, refused("old " + request, command="suggest", marker_id=pid, old="old", new="a " + delimiter) == "suggestion-nested-delimiter")
 for kwargs, expected in ((dict(old="old", new="new"), '{author="Claude" date="2026-10-15"~~old~>new~~} ' + request),
                          (dict(old="old", new=""), '{author="Claude" date="2026-10-15"--old--} ' + request),
@@ -1620,7 +1627,7 @@ def pane_write(spec, before, edit=None):
     return result, [p["text"] for p in spec["panes"] if "text" in p], [p.get("writes", 0) for p in spec["panes"]]
 
 
-if node:  # Obsidian's table editor re-pads inside the change (smoke test 16.10.2026)
+if node:  # Obsidian's table editor re-pads inside the change
     table = "| a | b |\n| - | - |\n| x | y |\n"
     edit = ow.Edit(table.index("x") + 1, table.index("x") + 1, " longer", "replace")
     expected = ow.apply_edit(table, edit)
@@ -1694,7 +1701,7 @@ if node:  # Obsidian's table editor re-pads inside the change (smoke test 16.10.
     check("cursor_row_guard_covers_mixed_prose_table_span", pane_write(spec, mixed, ow.Edit(2, mixed.index("x") + 1, "z", "replace"))[0][1] == "ERR:cursor-in-target")
     spec = pane_spec(dict(text=mixed, mode="source", time=1, selections=[dict(anchor=0, head=0)]), active=0, focus=True)
     check("cursor_in_untouched_prose_writes", pane_write(spec, mixed, ow.Edit(2, mixed.index("x") + 1, "z", "replace"))[0][0] == "ok")
-    # Track Changes review panel (23.11.2026): a save rebuilds it, so a focused box loses focus
+    # Track Changes review panel: a save rebuilds it, so a focused box loses focus
     # and a draft keyed at or after the edit's start detaches; drafts on marks that end
     # before the edit survive.
     note = "Above.\n\nA {==fox==}{>>right animal?<<} jumps.\n\nB {++new++} and C {--old--}{>>why?<<} end.\n\nBelow.\n"
@@ -1731,7 +1738,7 @@ if node:  # Obsidian's table editor re-pads inside the change (smoke test 16.10.
         result, spec = panel_write(at, *([box] if box else []))
         check("reply_guard " + name, result[0] == status and (status == "ok") == (spec["panes"][0]["text"] != note)
               and (status != "refused" or result[1].startswith("ERR:reply-in-progress")), result)
-    # The mark's own closer, not any closer (commit review 23.11.2026): a comment quoting `++}`
+    # The mark's own closer, not any closer: a comment quoting `++}`
     # ends at its `<<}`; a stamped opener counts; a key on no opener is at risk.
     for name, text_, at_of, status in (
             ("quoted_closer_inside_comment", "x {>>the literal ++} here<<} y\n", lambda t: t.index("++}") + 3, "refused"),
@@ -1748,7 +1755,7 @@ if node:  # Obsidian's table editor re-pads inside the change (smoke test 16.10.
         check("reply_guard " + name, result[0] == status, result)
     result, _ = panel_write(0, draft)
     check("reply_guard_names_the_line",result[1] == 'ERR:reply-in-progress; its thread or suggestion starts on line 3 ("right animal?")', result)
-    # Several threads share a line (02.12.2026): the refusal quotes the blocking mark's first
+    # Several threads share a line: the refusal quotes the blocking mark's first
     # six words, without the stamp.
     shared = 'x {>>one two three four five six seven<<} y {author="Robin" date="2026-12-02">>put in\nthe dates<<} z\n'
     for name, key, quote in (("long_comment_truncated", shared.index("{>>"), "one two three four five six…"),
@@ -1765,7 +1772,7 @@ if node:  # Obsidian's table editor re-pads inside the change (smoke test 16.10.
     result, _ = panel_write(below, panels=[dict(boxes=[draft]), dict(boxes=[dict(draft, value="", focused=True)])])
     check("reply_guard_checks_every_panel_document", result[0] == "refused", result)
     # A box stays its document's activeElement after the user moves to another app or window
-    # (02.12.2026: an empty Reply box in a popout blocked every write); only a box in a focused
+    # (so an empty Reply box in a popout must not block every write); only a box in a focused
     # window takes keystrokes, while a draft is at risk either way.
     result, _ = panel_write(below, panels=[dict(boxes=[dict(draft, value="", focused=True)], windowFocus=False)])
     check("reply_guard_ignores_focus_in_an_unfocused_window", result[0] == "ok", result)
@@ -1931,7 +1938,7 @@ if node:
             else:
                 check("lost_response_after_sync_is_confirmed", (code, out, calls, texts) == (0, "ok\n", 1, [TEXT + "new\n"] * 2), err)
 
-        # CodeMirror throwing after the change entered the editor state (07.10.2026: Creases'
+        # CodeMirror throwing after the change entered the editor state (Creases'
         # stale widgets): the known error is repaired, anything else is reported unfinished.
         def outcome(*panes, **kw):
             spec = pane_spec(*panes, **kw)
@@ -1953,7 +1960,7 @@ if node:
             check(name + "_is_applied_not_repaired", result[0] == "applied" and result[1].startswith("APPLIED:")
                   and not any(p.get("rebuilds") for p in panes), (result, panes))
         # Without an exception: a write above a pane's viewport with a crease below it leaves
-        # Creases' widgets misplaced (smoke test 08.10.2026), so that pane is rebuilt too.
+        # Creases' widgets misplaced, so that pane is rebuilt too.
         creased = dict(SOURCE, text=TEXT + "## Log %% fold %%\n")
         def above(*panes, at=0, **kw):
             spec = pane_spec(*panes, **kw)
@@ -2045,7 +2052,7 @@ if node:
 else:
     print("[skip] node not found: pane JS not executed")
 
-# The user's tracked changes (22.10.2026): Claude answers beside them, never edits them.
+# The user's tracked changes: Claude answers beside them, never edits them.
 for source in ("a {++new words++} b", '| x {author="Robin" date="2026-10-22"~~old~>new~~} | y |'):
     result, tid = answered(source, "agree")
     reply = '{author="Claude">>CLAUDE(' + tid + '): agree<<}'
@@ -2126,7 +2133,7 @@ with tempfile.TemporaryDirectory() as jtmp, patch.object(ow, "JOURNAL", Path(jtm
     check("tidy_keeps_an_unjournaled_reply", refused("x new" + R("aa11") + " y", command="tidy", marker_id="aa11",
                                                     expect_line="x new" + R("aa11") + " y") == "reply-not-as-written")
 
-# Target tokens on a busy line (formerly the scoped expectation, 31.10.2026 live run): the user keeps
+# Target tokens on a busy line: the user keeps
 # adding comments elsewhere on the line while Claude answers earlier ones; `seen` is what the event showed.
 para = "Alpha {==first==}{>>q1<<} beta {==second==}{>>q2<<} gamma one. Delta two."
 q1, q2 = [m for m, _, _ in ow.iter_markers(para)]
@@ -2160,7 +2167,7 @@ check("suggest_old_needs_the_line_unchanged_since_shown",
       refused(later, command="suggest", marker_id=q1, old="Alpha", new="Alfa", seen=para) == "target-line-changed"
       and ow.apply_edit(later, prepare(later, command="suggest", marker_id=q1, old="Alpha", new="Alfa")).count("~~Alpha~>Alfa~~") == 1)
 
-# Codex review findings (31.10.2026): each change below must still refuse.
+# Each change below must still refuse.
 twins = "A {==claim==}{>>why<<} first.\nB {==claim==}{>>why<<} second.\n"
 twin = next(ow.iter_markers(twins))[0]
 survivor = twins.split("\n", 1)[1]
@@ -2292,7 +2299,7 @@ cid_row = next(m for m, q, c in ow.iter_markers(row) if q[0] == "CRITIC")
 check("mark_table_escapes_pipes", marked(row, cid_row, new="x|y") == row.replace("~>new~~", r"~>x\|y~~"))
 check("mark_table_equal_after_escaping_refuses",
       refused(row.replace("~>new~~", r"~>x\|y~~"), command="suggest", marker_id=cid_row, scope="mark", new="x|y") == "suggestion-empty")
-# A user mark nested inside Claude's mark refuses revise and withdraw (commit review).
+# A user mark nested inside Claude's mark refuses revise and withdraw.
 nested, cid_n = on_mark(OWN + "++keep {--user words--} tail++}", comment="{>>shorter?<<}")
 for kwargs in (dict(new="shorter"), dict(withdraw=True)):
     check("mark_with_a_nested_user_mark_refuses " + repr(kwargs),

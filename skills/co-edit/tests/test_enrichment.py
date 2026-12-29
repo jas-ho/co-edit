@@ -235,7 +235,7 @@ check("event_desc no-chain format", d2 == f'{tid} [TODO] L1: "top"', d2)
 d3 = wm.event_desc(qid, "QUESTION", "wdym?", locs[qid], last_known=True)
 check("event_desc last-known ~L", " ~L" in d3, d3)
 
-# --- codex review fixes ---
+# --- edge cases ---
 # heading with inline marker: title stripped of the comment; the marker on
 # the heading line gets that heading in its own chain
 f6 = SCRATCH / "hcomment.md"

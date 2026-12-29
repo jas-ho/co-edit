@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Invariant tests from the Phase 1 mechanical refactor (EXCLUSION_RULES
+"""Invariant tests (EXCLUSION_RULES
 table, marker occurrence-ID derivation, composed exclusions, cursor-guard
 extension gate).
 
@@ -199,7 +199,7 @@ check(
 # region is read as a heading BEFORE stripping and suppressed AFTER
 # strip_excluded_regions/collect_headings. This catches an implementation
 # that no-ops a rule (or blanks the wrong region) while still passing
-# everything else. Since the minimized-exclusions change this table feeds
+# everything else. This table feeds
 # HEADING collection only (see profiles.py's "TWO VIEWS" docstring), so the
 # positive fixture is a heading, not a marker — a marker inside any of these
 # three regions fires (see (c2b) below).
@@ -214,7 +214,7 @@ per_rule_heading_fixtures = {
     # fixtures.
     "yaml-frontmatter": "---\ntitle: x\n## fake heading\n---\n",
     "fenced-code-backtick": "```\n## fake heading\n```\n",
-    # The tilde-fence rule was previously completely unexercised by any test.
+    # The tilde-fence rule needs its own test.
     "fenced-code-tilde": "~~~\n## fake heading\n~~~\n",
 }
 
@@ -248,26 +248,23 @@ for rule_name, raw in per_rule_heading_fixtures.items():
 
 
 # =====================================================================
-# (c2a) two INTENTIONAL behavior changes from dropping inline-code-span out
-# of the heading view (codex red-team amendment): a heading title's code
-# span is no longer blanked before collect_headings ever sees it, so (1) a
+# (c2a) inline-code-span is INTENTIONALLY not part of the heading view: a heading title's code
+# span is not blanked before collect_headings ever sees it, so (1) a
 # title with a code span keeps it verbatim, and (2) a title that is NOTHING
-# BUT a code span — previously blanked to empty and therefore dropped
-# entirely — now survives as a real heading. Both are fixes, not
-# regressions: the old behavior silently discarded backticked heading text.
+# BUT a code span survives as a real heading. Blanking would silently
+# discard backticked heading text.
 # =====================================================================
 
 _mixed_title_cleaned = wm.strip_excluded_regions("## Use `foo` here\n")
 check(
-    "a heading title's code span is no longer stripped out",
+    "a heading title's code span is not stripped out",
     wm.collect_headings(_mixed_title_cleaned) == [(0, 2, "Use `foo` here")],
     f"{wm.collect_headings(_mixed_title_cleaned)}",
 )
 
 _code_only_cleaned = wm.strip_excluded_regions("## `foo`\n")
 check(
-    "a code-only heading title now survives as a real heading (previously "
-    "blanked to empty and dropped)",
+    "a code-only heading title survives as a real heading",
     wm.collect_headings(_code_only_cleaned) == [(0, 2, "`foo`")],
     f"{wm.collect_headings(_code_only_cleaned)}",
 )
@@ -376,12 +373,6 @@ for label, raw in adversarial_inputs.items():
     )
 
 
-# (c3) [removed]: the order-dependence characterization between
-# fenced-code-backtick and inline-code-span no longer applies —
-# inline-code-span is no longer a heading-view rule (see C1 in the cleanup
-# plan), so there is no rule-order interaction left to guard.
-
-
 # =====================================================================
 # (d) cursor-guard: full (guard_rel, guard_off_reason) invariant across a
 # case matrix, with shutil.which monkeypatched in the wm module namespace
@@ -478,11 +469,10 @@ finally:
 
 
 # =====================================================================
-# (e) C4: one file read per poll — `raw=` lets a caller supply an
+# (e) one file read per poll — `raw=` lets a caller supply an
 # already-read snapshot instead of extract_markers/extract_near_misses
-# reading the file themselves. Exact semantics (see the cleanup plan's C4
-# amendment): `raw` supplied is used AS-IS even past the file's existence;
-# `raw` omitted reproduces today's exists-then-read behavior; a file missing
+# reading the file themselves. Exact semantics: `raw` supplied is used AS-IS even past the file's existence;
+# `raw` omitted checks that the file exists, then reads it; a file missing
 # at snapshot time (what `_read_snapshot` returns for a nonexistent path)
 # yields the empty string, which both extractors turn into an empty result
 # exactly as their own `exists()` branch would have.
@@ -540,15 +530,15 @@ with tempfile.TemporaryDirectory(prefix="coedit-invariants-") as _scratch3:
     )
 
     check(
-        "raw= omitted still reproduces today's exists-then-read behavior "
+        "raw= omitted still checks that the file exists, then reads it "
         "(no file -> empty)",
         wm.extract_markers(_c4_file, _c4_pattern, None, 0) == ({}, {}),
     )
 
 
 # =====================================================================
-# (f) C6: the CLAUDE-* emission boundary. P2 widened `_reserved_prefix` to
-# match the WHOLE `-`/`_`-delimited family (CLAUDE-NOTE, CLAUDE_X, ...), not
+# (f) the CLAUDE-* emission boundary. `_reserved_prefix`
+# matches the WHOLE `-`/`_`-delimited family (CLAUDE-NOTE, CLAUDE_X, ...), not
 # just an exact `CLAUDE` match — this locks in the boundary of that family
 # with an explicit emission test (extract_markers itself, not just the
 # near-miss pass test_near_miss.py already has).
@@ -599,7 +589,7 @@ for source, expected in [
     ('<!-- NOTE(robin): {>>yes<<} -->', [("NOTE", "{>>yes<<}")]),
     ('`{>>yes<<}`\n**Anchor:** {>>yes<<}', []),
     ('<!-- NOTE(robin): quote `<!-- TODO(robin): example -->` -->', [('NOTE', 'quote `<!-- TODO(robin): example -->`')]),
-    # The user's tracked changes are requests (22.10.2026); highlights, AI-added
+    # The user's tracked changes are requests; highlights, AI-added
     # text and Claude's own stamped marks are not.
     ('{++new++}{--old--}{~~old~>new~~}{==highlight==}', [("++", "new"), ("--", "old"), ("~~", "old~>new")]),
     ('{author="Claude" date="2026-10-22"++mine++}{author="claude"~~a~>b~~}{=+ai text+=}', []),
@@ -751,7 +741,7 @@ check("flow_preserves_pause_and_removal_grace", [(tick, text[0]) for tick, text 
 events, probes = flow({1: request, 5: "", 6: request}, {"default": "unknown", 2: "in"}, 12, debounce=1)
 check("flow_disappearing_delta_resets_hold", [tick for tick, _ in events] == [7])
 
-# The user's tracked changes: announced like requests, settled quietly (22.10.2026).
+# The user's tracked changes: announced like requests, settled quietly.
 mark = "a {++x++} b"
 events, _ = flow({1: mark}, {"default": "out"}, 4)
 check("flow_tracked_change_is_announced", [(tick, text.split(" [")[1][:3]) for tick, text in events] == [(2, "++]")], events)
@@ -778,7 +768,7 @@ events, _ = flow({1: twins + "{++,++}"}, {"default": "out"}, 4, initial=twins)
 check("flow_tracked_duplicate_gaining_a_copy_is_announced",
       [text.split(" [")[0] for _, text in events] == ["* duplicates"], events)
 
-# Orphaned replies: a settled suggestion's reply is announced for removal (22.10.2026).
+# Orphaned replies: a settled suggestion's reply is announced for removal.
 x_id = old_id("++", "x")
 answered_mark = "a {++x++}" + reply_to(x_id) + " b"
 events, _ = flow({1: "a x" + reply_to(x_id) + " b"}, {"default": "out"}, 12, initial=answered_mark, grace=3)

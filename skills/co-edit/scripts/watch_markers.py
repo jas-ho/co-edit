@@ -52,14 +52,14 @@ Identical markers are the exception: the ID counts occurrences, so adding or
 removing a copy renumbers the copies after it and no copy keeps a provable
 identity. A changed group of two or more identical markers is therefore
 announced as one `* duplicates` event listing every current copy (status,
-ID, line) instead of per-ID +/- (smoke test 16.10.2026: a new copy took an
-answered copy's ID and was never announced). "Answered" for a CriticMarkup
+ID, line) instead of per-ID +/- (a new copy can take an
+answered copy's ID and would never be announced). "Answered" for a CriticMarkup
 comment means a Claude reply in its thread, which survives renumbering.
 
 Composition guards (why debounce alone is not enough): the debounce only
 measures marker-SET stability, so a thinking/dictation pause longer than
 the debounce makes a half-composed marker look "stable" and fire with
-truncated text (observed live 2026-07-14). Two guards close this:
+truncated text. Two guards close this:
 
   - Cursor guard (default auto): while a delta is pending, ask the running
     Obsidian app where the user's cursor is. Three-tier emission rule:
@@ -78,7 +78,7 @@ truncated text (observed live 2026-07-14). Two guards close this:
     An ACTIVE hold survives a few consecutive no-signal polls before
     degrading: momentary focus loss (dictation overlays,
     cmd-tab flicker) and transient eval failures must not end a hold and
-    instantly emit a half-composed marker (observed live 2026-08-17).
+    instantly emit a half-composed marker.
     `--cursor-guard on|off|auto`.
 
     Guard status lines (hold/release/degrade) go to STDERR: they are
@@ -117,8 +117,8 @@ PAUSE-held too, and never on stdout — it is diagnosis, not an event.
 Removal grace (why `-` events are delayed, --removal-grace): a marker cut
 via cmd+X and pasted elsewhere passes through an intermediate "removed"
 state; if the editor autosaves it and the journey outlasts the settle
-window, the watcher used to emit a spurious `- id` + `+ id` pair — harmful
-in live mode, where removal means resolved or deleted, not accepted. Now a
+window, that would emit a spurious `- id` + `+ id` pair — harmful
+in live mode, where removal means resolved or deleted, not accepted. A
 removal that stabilizes WITHOUT any co-stabilizing addition is held in a
 tombstone for the grace period: if the same ID reappears, both halves are
 cancelled silently (it was a move); otherwise the `-` emits late. Removals
@@ -141,7 +141,7 @@ whose survivors are all answered).
 
 Self-removal acks (why some `-` events never notify): the writer pre-acks
 IDs actually disappearing during edit/resolve. Writer and watcher serialize
-ack updates with flock on a lock file under ~/.cache/coedit/locks. Entries expire individually
+ack updates with flock on a lock file in the state folder (write_guard.state_dir). Entries expire individually
 after ACK_TTL and are consumed once. A crash between pre-ack and mutation can
 suppress one later matching human removal before expiry; failed writes roll
 back only their own additions. This can cause a redundant or suppressed
@@ -149,9 +149,9 @@ notification, never a lost edit. The writer acks the ids that actually disappear
 so a duplicate-text marker's reindexed removal matches directly.
 
 Location enrichment (why events carry line/heading/context): short or deictic
-markers ("wdym?", "fix this") used to force the consuming session into a
+markers ("wdym?", "fix this") would force the consuming session into a
 grep + read round-trip just to locate the marker before it could act. That
-context is cheap to compute at emission time, so every event now carries the
+context is cheap to compute at emission time, so every event carries the
 full untruncated text, the marker's line number, its enclosing heading chain
 (in whatever heading grammar the active profile defines), and (for added
 markers) a few numbered lines of surrounding file context. Location is
@@ -272,8 +272,8 @@ def normalize(text: str, collapse: bool = True) -> str:
 
 
 # --- markdown-bound compat wrappers -----------------------------------------
-# The pre-Phase-2 test suites import these module-level names. They are exactly the markdown profile's methods; everything
-# format-specific now lives in profiles.py.
+# The test suites import these module-level names. They are exactly the markdown profile's methods; everything
+# format-specific lives in profiles.py.
 
 
 def strip_excluded_regions(text: str) -> str:
@@ -746,7 +746,7 @@ def snippet(text: str, limit: int = 120) -> str:
 # location-enriched events is FULL marker text (no more grep round-trip for
 # truncated snippets), so it should never bite on real dictated markers.
 TEXT_CAP = 1500
-# Measured 2026-09-28 on Obsidian 1.12.7 (app package 1.13.7): `obsidian eval`
+# Measured on Obsidian 1.12.7 (app package 1.13.7): `obsidian eval`
 # code above ~8.1k characters is silently dropped, and around 40k+ the running
 # Obsidian was gone afterwards (a failed process-singleton handoff that starts
 # a second instance is the likely mechanism, not proven). Eval code therefore
@@ -762,9 +762,9 @@ def eval_argv(code: str) -> list[str]:
     vault), and it selects by folder name, which two vaults can share; so the code
     itself compares the vault's path and answers WRONG-VAULT, which no caller
     accepts as an answer."""
-    ours = json.dumps(sorted({str(VAULT), str(VAULT_AS_GIVEN)}))
+    ours = json.dumps(sorted({unicodedata.normalize("NFC", str(v)) for v in (VAULT, VAULT_AS_GIVEN)}))
     return ["obsidian", f"vault={VAULT_AS_GIVEN.name}", "eval",
-            f"code={ours}.includes(app.vault.adapter.basePath) ? ({code}) : 'WRONG-VAULT'"]
+            f"code={ours}.includes(app.vault.adapter.basePath.normalize('NFC')) ? ({code}) : 'WRONG-VAULT'"]
 
 
 CTX_LINE_WIDTH = 2000
@@ -1142,7 +1142,7 @@ def ack_lock_path(path: Path) -> Path:
     """Lock inode for an ack file: out of the vault, at a location every process of
     this user computes identically (no TMPDIR dependence), keyed by the canonical
     parent plus the sidecar's own name so replacing the sidecar keeps the lock."""
-    locks = Path.home() / ".cache" / "coedit" / "locks"
+    locks = write_guard.state_dir() / "locks"
     locks.mkdir(parents=True, exist_ok=True)
     key = str(path.parent.resolve() / path.name)
     return locks / (hashlib.sha1(key.encode()).hexdigest()[:16] + ".lock")
@@ -1230,8 +1230,7 @@ def resolve_cursor_guard_availability(
 
     Every other extension (.md, .markdown, .MD, extensionless, anything
     unknown) falls through to the vault-relative + obsidian-on-PATH checks,
-    unchanged. ``profile`` defaults to None (no profile gate) so pre-profile
-    callers see exactly the Phase 1 behavior."""
+    unchanged. ``profile`` defaults to None (no profile gate)."""
     guard_off_reason = None
     file_suffix = file.suffix.lower()
     if profile is not None and not profile.cursor_probe:
@@ -1459,12 +1458,12 @@ def main() -> int:
     no_signal_since = None
     no_signal_streak = 0  # consecutive no-signal polls (nofocus/unknown) while holding
     # An active hold must survive transient signal loss — eval flakes
-    # (Electron spawn failures are a known intermittent on this machine) AND
+    # (Electron spawns fail now and then) AND
     # momentary focus loss (a dictation overlay steals focus
     # mid-composition; cmd-tab flicker) — otherwise one bad poll converts
     # "hold until the cursor leaves" into debounce-from-stale-stable_since,
     # which emits a half-composed marker immediately if the user had been
-    # thinking for longer than the debounce (observed live 2026-08-17).
+    # thinking for longer than the debounce.
     # But not forever: if the user genuinely left Obsidian to edit elsewhere
     # (or Obsidian quit), the hold must degrade to plain debounce.
     NO_SIGNAL_STREAK_LIMIT = 5
@@ -1474,7 +1473,7 @@ def main() -> int:
     guard_display = "on" if guard_rel else f"off ({guard_off_reason})"
     signoff_display = f" signoff={args.signoff!r}" if signoff else ""
     # The `profile=` field appears ONLY for non-markdown profiles: markdown
-    # watcher stdout must stay byte-identical across the de-anchoring phases.
+    # banners leave it out, which keeps their format stable for readers.
     profile_display = f" profile={profile.name}" if profile is not MARKDOWN else ""
     print(
         f"# watch_markers: {args.file} prefixes={prefix_display} "

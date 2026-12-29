@@ -63,7 +63,7 @@ def drop(raw, index, profile=MARKDOWN):
     return raw[:a - 1] + raw[b:]
 
 
-# --- stash@{0} regressions, now through tokens -----------------------------------------
+# --- quoted and repeated copies -----------------------------------------
 
 quoted = "A" * 30 + MARK + "B" * 30 + " `" + "L" * 30 + MARK + "R" * 30 + "`"
 three = quoted + "\n" + "L" * 30 + MARK + "R" * 30 + "\n" + "C" * 30 + MARK + "D" * 30 + "\n"
@@ -128,7 +128,7 @@ bw = bind(whole)
 check("9_whole_note_window_refuses_prepend_and_append",
       bw["at_start"] and bw["at_end"] and lands("a" + whole, bw) == lands(whole + "a", bw) == "target-changed")
 
-# --- the earlier plan review's counterexamples -------------------------------------------
+# --- repeated comments in one thread -------------------------------------------
 
 thread = "Lead-in text for the thread. {==highlighted words==}{>>?<<}{>>?<<} trailing text here."
 m0, m1 = bind(thread, 0), bind(thread, 1)
@@ -162,11 +162,11 @@ check("16_spanning_markup_keeps_lines_null", bind(spanned, shown=True)["lines"] 
 
 # --- formats ---------------------------------------------------------------------------------
 
-typ = "= Title\nSome text here // NOTE(j): check this ;;\nMore text follows on the next line.\n"
+typ = "= Title\nSome text here // NOTE(r): check this ;;\nMore text follows on the next line.\n"
 bty = bind(typ, profile=TYPST)
 check("21_typst_scope_is_the_marker", bty["scope"] == [0, len(bty["src"])])
 check("21_typst_lands", lands(typ, bty, TYPST) == nth_span(typ, 0, TYPST))
-tex = "\\section{Intro}\nSome text here % NOTE(j): check this ;;\nMore text follows on the next line.\n"
+tex = "\\section{Intro}\nSome text here % NOTE(r): check this ;;\nMore text follows on the next line.\n"
 btx = bind(tex, profile=LATEX)
 check("21_latex_lands_and_refuses_after_nearby_edit",
       lands(tex, btx, LATEX) == nth_span(tex, 0, LATEX)
@@ -362,7 +362,7 @@ for _ in range(2):  # successive renewals keep the original flanks
     r_after = nxt
 check("16b_successive_renewals_keep_the_left_flank", twice is not None and twice["left"] == renewed_b["left"])
 
-# --- the binding's profile must be the note's (final review) -----------------------------
+# --- the binding's profile must be the note's -----------------------------
 check("binding_for_another_profile_refuses", code(lambda: t.match(plain, TYPST, bp, items(plain))) == "target-changed")
 
 # --- the work limit at write time -------------------------------------------------------

@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("Write on a same-named file elsewhere is allowed", not denied({"tool_name": "Write", "cwd": "/", "tool_input": {"file_path": str(other / "outline.md")}}))
     check("Write on an unwatched file is allowed", not denied({"tool_name": "Write", "cwd": cwd, "tool_input": {"file_path": "deck.typ"}}))
 
-    # --- bash: the transcript's forms --------------------------------------
+    # --- bash --------------------------------------
     def bash(cmd, where=cwd):
         return {"tool_name": "Bash", "cwd": where, "tool_input": {"command": cmd}}
 
@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     for name, cmd in allow_cases.items():
         check(f"allow: {name}", not denied(bash(cmd)), cmd)
 
-    # review-E2 regressions
+    # heredoc bodies and their terminators
     two_docs = ("python3 ~/.claude/skills/co-edit/scripts/obs_write.py answer --file outline.md --id ab12cd34 <<'CONTENT'; python3 - <<'PY'\n"
                 "ok\nCONTENT\nopen('outline.md','w').write('x')\nPY")
     check("deny: python heredoc after a writer heredoc on one line", denied(bash(two_docs)))
@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     denied(bash(big_named))
     check("long command naming the note stays fast", time.monotonic() - t0 < 1.0)
 
-    # review-E3 regressions (realistic forms; adversarial ones are documented limits)
+    # comments and quoting (realistic forms; adversarial ones are documented limits)
     check("deny: write after a comment with an apostrophe", denied(bash("# don't touch 'this\npython3 -c \"open('outline.md','w').write('x')\"")))
     check("allow: '>' inside a trailing comment", not denied(bash("cat outline.md # use > outline.md to overwrite")))
     check("deny: redirect after a here-string", denied(bash("cat <<<'hello'\nprintf x > outline.md")))
