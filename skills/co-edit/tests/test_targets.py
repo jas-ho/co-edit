@@ -4,8 +4,8 @@ Numbers refer to the spec's acceptance gate; writer-level tests live in test_obs
 
 import isolated  # noqa: F401  (first: temporary config, vault and state)
 import json
-import multiprocessing
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -198,8 +198,8 @@ tokens = t.save(NOTE, [bp, bp])
 check("15_same_binding_twice_one_record", len(set(tokens)) == 1
       and len(json.loads(store.read_text())["records"]) == 1)
 check("15_load_round_trips", t.load(NOTE, tokens[0]) == bp)
-check("15_store_is_private", oct(store.stat().st_mode & 0o777) == "0o600"
-      and oct(store.parent.stat().st_mode & 0o777) == "0o700")
+check("15_store_is_private", isolated.mode_is(store, 0o600)
+      and isolated.mode_is(store.parent, 0o700))
 check("15_unknown_token", code(lambda: t.load(NOTE, "t" + "0" * 32)) == "target-unknown")
 check("15_other_file", code(lambda: t.load(NOTE.with_name("other.md"), tokens[0])) == "target-unknown")
 data = json.loads(store.read_text())
@@ -229,8 +229,8 @@ t.save(NOTE, [bp])
 t.time.time = real_time
 records = json.loads(store.read_text())["records"]
 check("15_reminting_later_refreshes_one_record", list(records) == [fresh] and records[fresh]["minted"] > first_minted + 99)
-check("15_lock_and_dir_private", oct(t.lock_path(store).stat().st_mode & 0o777) == "0o600"
-      and oct(store.parent.stat().st_mode & 0o777) == "0o700")
+check("15_lock_and_dir_private", isolated.mode_is(t.lock_path(store), 0o600)
+      and isolated.mode_is(store.parent, 0o700))
 
 for name, text in (("empty binding", json.dumps({"v": 1, "records": {fresh: {"binding": {}, "minted": 1}}})),
                    ("NaN time", json.dumps({"v": 1, "records": {fresh: {"binding": bp, "minted": 0}}}).replace(": 0}", ": NaN}")),
@@ -261,7 +261,7 @@ os.environ["COEDIT_STATE_DIR"] = str(nested)
 old_umask = os.umask(0o022)
 t.save(NOTE, [bp])
 os.umask(old_umask)
-check("15_new_state_ancestors_private", all(oct(p.stat().st_mode & 0o777) == "0o700"
+check("15_new_state_ancestors_private", all(isolated.mode_is(p, 0o700)
                                             for p in (nested.parent, nested, nested / "targets")))
 blocker = Path(tempfile.mkdtemp()) / "file"
 blocker.write_text("not a directory")
@@ -277,28 +277,39 @@ check("15_paths_resolve_at_every_entry_point", t.store_path(alias_dir / "link.md
       and t.load(NOTE, alias_token)["path"] == str(NOTE.resolve()))
 
 
-def _mint_many_times(args):
-    path, raw, start = args
-    for i in range(start, start + 40):
-        text = raw.replace("Q" * 30, f"Q{i:03d}" + "Q" * 26)
-        q, c = items(text)[0]
-        t.save(Path(path), [t.bind(text, MARKDOWN, Path(path), q, c, False)])
+SAVER = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import targets
+path, bindings = json.loads(sys.stdin.readline())
+print("ready", flush=True)
+sys.stdin.readline()
+for binding in bindings:
+    targets.save(Path(path), [binding])
+"""
 
 
-def _mint_same(args):
-    path, binding = args
-    for _ in range(40):
-        t.save(Path(path), [binding])
+def save_from_two_processes(first, second):
+    """Save one binding at a time in each of two processes that start together."""
+    store.unlink()
+    workers = [subprocess.Popen([sys.executable, "-B", "-c", SAVER, str(Path(t.__file__).parent)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) for _ in range(2)]
+    for worker, bindings in zip(workers, (first, second)):
+        worker.stdin.write(json.dumps([str(NOTE), bindings]) + "\n")
+        worker.stdin.flush()
+    ready = [worker.stdout.readline().strip() for worker in workers]
+    for worker in workers:
+        worker.stdin.write("go\n")
+        worker.stdin.flush()
+    ended = [worker.communicate(timeout=60) and worker.returncode for worker in workers]
+    check("25_both_processes_saved", (ready, ended) == (["ready"] * 2, [0, 0]), (ready, ended))
+    return json.loads(store.read_text())["records"]
 
 
-store.unlink()
-with multiprocessing.get_context("fork").Pool(2) as pool:
-    pool.map(_mint_many_times, [(str(NOTE), plain, 0), (str(NOTE), plain, 100)])
-check("25_concurrent_mints_lose_no_record", len(json.loads(store.read_text())["records"]) == 80)
-store.unlink()
-with multiprocessing.get_context("fork").Pool(2) as pool:
-    pool.map(_mint_same, [(str(NOTE), bp), (str(NOTE), bp)])
-check("25_concurrent_same_binding_one_record", list(json.loads(store.read_text())["records"]) == [t.token_of(bp)])
+many = [bind(plain.replace("Q" * 30, f"Q{i:03d}" + "Q" * 26)) for i in range(80)]
+check("25_concurrent_mints_lose_no_record", len(save_from_two_processes(many[:40], many[40:])) == 80)
+check("25_concurrent_same_binding_one_record", list(save_from_two_processes([bp] * 40, [bp] * 40)) == [t.token_of(bp)])
 
 # --- cost ---------------------------------------------------------------------------------
 
@@ -312,12 +323,12 @@ began = time.time()
 minted = t.mint_many(big, MARKDOWN, big_note, items(big), lambda c: True)
 mint_s = time.time() - began
 check("26_mint_2000_copies_with_line_witness_and_10000_records_under_2s",
-      mint_s < 2 and all(tok for tok, _ in minted) and t.load(big_note, minted[7][0])["lines"], f"{mint_s:.2f}s")
+      isolated.within(mint_s, 2) and all(tok for tok, _ in minted) and t.load(big_note, minted[7][0])["lines"], f"{mint_s:.2f}s")
 began = time.time()
 binding = t.load(big_note, minted[1500][0])
 found = t.match(big, MARKDOWN, binding, items(big))
 match_s = time.time() - began
-check("26_load_and_match_over_2000_candidates_under_2s", match_s < 2 and found[0].span == items(big)[1500][1].span, f"{match_s:.2f}s")
+check("26_load_and_match_over_2000_candidates_under_2s", isolated.within(match_s, 2) and found[0].span == items(big)[1500][1].span, f"{match_s:.2f}s")
 shared = "Lead. {==" + "h" * 5000 + "==}" + "{>>?<<}" * 200 + " tail text after."
 shared_note = NOTE.with_name("shared.md")
 t.store_path(shared_note).write_text(json.dumps({"v": 1, "records": {
@@ -326,12 +337,12 @@ began = time.time()
 shared_tokens = t.mint_many(shared, MARKDOWN, shared_note, items(shared), lambda c: True)
 check("26_200_comments_on_one_long_thread_with_10000_records", all(tok for tok, _ in shared_tokens)
       and t.match(shared, MARKDOWN, t.load(shared_note, shared_tokens[150][0]), items(shared))[0].span == items(shared)[150][1].span
-      and time.time() - began < 2, f"{time.time() - began:.2f}s")
+      and isolated.within(time.time() - began, 2), f"{time.time() - began:.2f}s")
 huge = "Lead. {==" + "h" * 30000 + "==}" + "{>>?<<}" * 2000 + " tail."
 began = time.time()
 over = t.mint_many(huge, MARKDOWN, shared_note, items(huge), lambda c: True)
 check("26_over_the_work_limit_gives_no_token_fast", all(r == (None, "target-too-costly") for r in over)
-      and time.time() - began < 2, f"{time.time() - began:.2f}s")
+      and isolated.within(time.time() - began, 2), f"{time.time() - began:.2f}s")
 
 # --- renewal (16b): the shift branch and the moved-P evidence case -------------------------
 # No writer command inserts before the marker, so the shift branch is exercised directly.
@@ -382,14 +393,14 @@ began = time.time()
 event_toks = wm.event_tokens(shared_raw, MARKDOWN, wm.build_pattern(None), None, event_note, shared_ids, True)
 event_text = wm.format_group_event(("CRITIC", "?"), [(m, "open", None) for m in shared_ids], 199, event_note, event_toks)
 event_s = time.time() - began
-check("26_watcher_event_on_200_comments_of_one_thread_under_2s", event_s < 2 and event_text.count(" target t") == 200,
+check("26_watcher_event_on_200_comments_of_one_thread_under_2s", isolated.within(event_s, 2) and event_text.count(" target t") == 200,
       f"{event_s:.2f}s")
 huge_raw = wm.Snapshot(huge)
 huge_ids = [m for m, _, _ in wm.iter_markers(huge_raw)]
 began = time.time()
 huge_toks = wm.event_tokens(huge_raw, MARKDOWN, wm.build_pattern(None), None, event_note, huge_ids, True)
 huge_text = wm.format_group_event(("CRITIC", "?"), [(m, "open", None) for m in huge_ids], 1999, event_note, huge_toks)
-check("26_over_limit_event_prints_the_no_token_hint_fast", time.time() - began < 2
+check("26_over_limit_event_prints_the_no_token_hint_fast", isolated.within(time.time() - began, 2)
       and huge_text.split("\n")[-1].startswith("  writer: no copy has a target token (too costly)"), f"{time.time() - began:.2f}s")
 
 print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall target checks passed")

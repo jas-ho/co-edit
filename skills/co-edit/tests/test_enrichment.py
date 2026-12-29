@@ -566,7 +566,7 @@ answers = [wm.MARKDOWN.answer_follows(source, candidate.span[1], mid)
            for mid, _, candidate in wm.iter_markers(source)]
 elapsed = time.perf_counter() - started
 check('1600-marker reconciliation timing sanity (1s bound)',
-      len(answers) == 1600 and not any(answers) and elapsed < 1.0, f'{elapsed:.3f}s')
+      len(answers) == 1600 and not any(answers) and isolated.within(elapsed, 1), f'{elapsed:.3f}s')
 print(f'1600-marker reconciliation: {elapsed:.4f}s')
 
 

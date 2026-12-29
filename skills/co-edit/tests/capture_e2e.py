@@ -111,6 +111,10 @@ def normalize_lines(lines, tmp_dir: str) -> list:
     out = []
     for _, line in lines:
         line = line.replace(os.path.realpath(tmp_dir), "{TMP}").replace(tmp_dir, "{TMP}").replace(str(isolated.VAULT), "{VAULT}")
+        # Windows: `--file` must quote its path, or Git Bash drops the backslashes. An
+        # unquoted one is left as it is, so the comparison fails.
+        line = re.sub(r"--file '\{TMP\}\\([^'\\]+)'", r"--file {TMP}/\1", line)
+        line = re.sub(r"(?<!--file )\{TMP\}\\", "{TMP}/", line)
         line = TS_RE.sub("[{TS}]", line)
         line = TOKEN_RE.sub("{TOKEN}", line)
         out.append(line)
@@ -229,7 +233,7 @@ def main() -> int:
                 # pure debris: nothing reads them after the run.
                 shutil.rmtree(tmp_dir, ignore_errors=True)
             out_path = goldens_dir / f"e2e-{slug}.txt"
-            out_path.write_text(report, encoding="utf-8")
+            out_path.write_text(report, encoding="utf-8", newline="\n")
             print(f"wrote {out_path}")
     finally:
         for w in WATCHERS:

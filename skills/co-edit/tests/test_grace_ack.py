@@ -301,15 +301,15 @@ with tempfile.TemporaryDirectory(prefix="coedit-ack-b-") as tmp:
             check("ack_expiry_deletes_empty_file_and_keeps_lock_outside_vault", not wm.read_acks(ack)
                   and not ack.exists() and wm.ack_lock_path(ack).exists() and not Path(str(ack) + ".lock").exists())
 
-    # Hold the watcher critical section while the real writer reaches flock.
+    # Hold the watcher critical section while the real writer reaches the lock.
     # The writer announces its lock attempt before blocking; no timing guesses.
     lock_boot = WRITER_BOOT.replace("ow.main()", """
 import state
-original_flock = state.fcntl.flock
-def observed_flock(fd, operation):
+original_lock = state.lock_exclusive
+def observed_lock(handle):
     print('lock-attempt', flush=True)
-    return original_flock(fd, operation)
-state.fcntl.flock = observed_flock
+    return original_lock(handle)
+state.lock_exclusive = observed_lock
 ow.main()
 """)
     real_entries = wm.ack_entries

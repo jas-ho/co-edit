@@ -385,7 +385,7 @@ _orig_which = wm.shutil.which
 
 
 def _which_present(name):
-    return "/usr/local/bin/obsidian" if name == "obsidian" else _orig_which(name)
+    return "/usr/local/bin/obsidian" if name == wm.OBSIDIAN else _orig_which(name)
 
 
 def _which_absent(_name):

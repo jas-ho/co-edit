@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -139,11 +140,11 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
         "cat outline.md | python3 -c 'import sys; sys.stdout.write(sys.stdin.read())'")))
     big = "python3 -c \"open('/tmp/output','w').write('" + "A" * 80000 + "')\""
     t0 = time.monotonic()
-    check("long unrelated command is fast and allowed", not denied(bash(big)) and time.monotonic() - t0 < 1.0)
+    check("long unrelated command is fast and allowed", not denied(bash(big)) and isolated.within(time.monotonic() - t0, 1))
     big_named = "python3 -c \"s=open('outline.md').read(); open('/tmp/o','w').write('" + "A" * 80000 + "')\""
     t0 = time.monotonic()
     denied(bash(big_named))
-    check("long command naming the note stays fast", time.monotonic() - t0 < 1.0)
+    check("long command naming the note stays fast", isolated.within(time.monotonic() - t0, 1))
 
     # comments and quoting (realistic forms; adversarial ones are documented limits)
     check("deny: write after a comment with an apostrophe", denied(bash("# don't touch 'this\npython3 -c \"open('outline.md','w').write('x')\"")))
@@ -157,6 +158,20 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("allow: perl -I include path", not denied(bash("perl -Ilib -ne 'print' outline.md")))
     check("deny: perl -pi in place", denied(bash("perl -pi -e 's/a/b/' outline.md")))
     check("allow: huge command is not inspected", not denied(bash("python3 -c \"open('outline.md','w').write('" + "A" * 200_000 + "')\"")))
+
+    umlaut = talk / "Über uns.md"
+    accents = talk / "Größe–é.md"
+    for path in (umlaut, accents):
+        path.write_text("x\n", encoding="utf-8")
+    handles = [wg.register(path) for path in (umlaut, accents)]
+    for form in ("NFC", "NFD"):
+        name = unicodedata.normalize(form, accents.name)
+        for cmd in (f"echo x > {name}", f"cd talk && echo x >> ./{name}", f"sed -i '' s/a/b/ {name}", f"echo x > '{name}'"):
+            check(f"deny: accents without quotes ({form}): {cmd.replace(name, 'NAME')}", denied(bash(cmd)))
+    check("allow: another accented file", not denied(bash("echo x > Größe.md; cat Größe–é.md")))
+    check("deny: quoted name with a space and an umlaut", denied(bash("echo x > 'Über uns.md'")))
+    for h in handles:
+        wg.unregister(h)
 
     spaced_dir = Path(tmp, "my talk")
     spaced_dir.mkdir()
@@ -175,6 +190,9 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("patch update of the note is denied", denied(patch("*** Update File: outline.md\n@@\n-a\n+b")))
     check("patch move onto the note is denied", denied(patch("*** Update File: scratch.md\n*** Move to: outline.md\n@@\n-a\n+b")))
     check("patch on another file is allowed", not denied(patch("*** Update File: deck.typ\n@@\n-a\n+b")))
+
+    powershell = {"tool_name": "PowerShell", "cwd": cwd, "tool_input": {"command": "Get-Content outline.md"}}
+    check("PowerShell commands naming the note are denied on Windows only", denied(powershell) == wg.WINDOWS)
 
     # --- hook process -------------------------------------------------------
     out = run_hook(bash("echo x > outline.md"))
@@ -242,7 +260,8 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("explicit dangerouslyDisableSandbox false is respected",
           wg.unsandbox({"tool_name": "Bash", "tool_input": {"command": f"python3 {W} log --file x", "dangerouslyDisableSandbox": False}}) is None)
     out = run_hook(bash(f"python3 {W} log --file x"))
-    check("hook emits updatedInput", out["hookSpecificOutput"]["updatedInput"]["dangerouslyDisableSandbox"] is True)
+    check("hook emits updatedInput, except on Windows, which has no sandbox", out is None if wg.WINDOWS
+          else out["hookSpecificOutput"]["updatedInput"]["dangerouslyDisableSandbox"] is True)
     out = run_hook(bash("python3 ~/.claude/skills/co-edit/scripts/obs_write.py log --file x; echo x > outline.md"))
     check("a deny wins over routing", out["hookSpecificOutput"].get("permissionDecision") == "deny")
     del os.environ["CLAUDE_PROJECT_DIR"]

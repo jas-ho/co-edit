@@ -181,7 +181,7 @@ check("profile: typst default_signoff is True", P.TYPST.default_signoff is True)
 
 _orig_which = wm.shutil.which
 wm.shutil.which = lambda name: (
-    "/usr/local/bin/obsidian" if name == "obsidian" else _orig_which(name)
+    "/usr/local/bin/obsidian" if name == wm.OBSIDIAN else _orig_which(name)
 )
 _orig_sandboxed = wm.write_guard.sandboxed
 wm.write_guard.sandboxed = lambda: False  # these checks are about profiles, not the sandbox
@@ -1134,8 +1134,12 @@ def banner(tmp: Path, filename: str, body: str, extra=None):
     threading.Thread(target=read, daemon=True).start()
     deadline = time.time() + BANNER_TIMEOUT
     while time.time() < deadline:
-        if any(l.startswith("# initial markers:") for l in lines):
-            break
+        # The banner is complete once the open markers it counts are listed, too.
+        at = next((i for i, l in enumerate(lines) if l.startswith("# initial markers:")), None)
+        if at is not None:
+            total, answered = re.match(r"# initial markers: (\d+) content(?:, (\d+) answered)?", lines[at]).groups()
+            if len(lines) > at + int(total) - int(answered or 0):
+                break
         time.sleep(0.05)
     try:
         proc.terminate()
