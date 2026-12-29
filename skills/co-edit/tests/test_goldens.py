@@ -13,6 +13,7 @@ pytest dependency, exit 1 on any failure.
 """
 
 import isolated  # noqa: F401  (first: temporary config, vault and state)
+import difflib
 import subprocess
 import sys
 import tempfile
@@ -56,7 +57,9 @@ def compare_dir(fresh_dir: Path, static_reports: dict) -> None:
             continue
         golden_bytes = golden_path.read_bytes()
         fresh_bytes = static_reports[golden_path.name] if golden_path.name in static_reports else fresh_path.read_bytes()
-        check(name, golden_bytes == fresh_bytes)
+        check(name, golden_bytes == fresh_bytes, "\n" + "\n".join(difflib.unified_diff(
+            [str(line) for line in golden_bytes.splitlines(keepends=True)],
+            [str(line) for line in fresh_bytes.splitlines(keepends=True)], "golden", "now", lineterm="", n=0)))
 
     # Also make sure the fresh run didn't produce anything the golden dir
     # doesn't know about (a new fixture/scenario added without a golden).
