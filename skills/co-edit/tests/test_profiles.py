@@ -181,7 +181,7 @@ check("profile: typst default_signoff is True", P.TYPST.default_signoff is True)
 
 _orig_which = wm.shutil.which
 wm.shutil.which = lambda name: (
-    "/usr/local/bin/obsidian" if name == "obsidian" else _orig_which(name)
+    "/usr/local/bin/obsidian" if name == wm.OBSIDIAN else _orig_which(name)
 )
 _orig_sandboxed = wm.write_guard.sandboxed
 wm.write_guard.sandboxed = lambda: False  # these checks are about profiles, not the sandbox

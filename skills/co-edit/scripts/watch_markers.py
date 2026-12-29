@@ -190,7 +190,6 @@ import argparse
 import atexit
 import bisect
 from collections import Counter
-import fcntl
 import os
 import hashlib
 import json
@@ -754,6 +753,9 @@ TEXT_CAP = 1500
 # only the vault-relative path (at most PATH_MAX, 1024 bytes, on macOS), so
 # they stay far below this cap.
 EVAL_CODE_MAX = 7000
+# On Windows Obsidian.exe is the app; the command that answers is Obsidian.com, in UTF-8.
+OBSIDIAN = "obsidian.com" if write_guard.WINDOWS else "obsidian"
+EVAL_OUTPUT = {"encoding": "utf-8", "errors": "replace"} if write_guard.WINDOWS else {"text": True}
 
 
 def eval_argv(code: str) -> list[str]:
@@ -763,7 +765,7 @@ def eval_argv(code: str) -> list[str]:
     itself compares the vault's path and answers WRONG-VAULT, which no caller
     accepts as an answer."""
     ours = json.dumps(sorted({unicodedata.normalize("NFC", str(v)) for v in (VAULT, VAULT_AS_GIVEN)}))
-    return ["obsidian", f"vault={VAULT_AS_GIVEN.name}", "eval",
+    return [OBSIDIAN, f"vault={VAULT_AS_GIVEN.name}", "eval",
             f"code={ours}.includes(app.vault.adapter.basePath.normalize('NFC')) ? ({code}) : 'WRONG-VAULT'"]
 
 
@@ -1101,7 +1103,7 @@ def cursor_in_comment(rel: str) -> str:
             argv,
             check=False,
             capture_output=True,
-            text=True,
+            **EVAL_OUTPUT,
             timeout=10,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
@@ -1246,7 +1248,7 @@ def resolve_cursor_guard_availability(
     if cursor_guard == "off":
         guard_rel = None
         guard_off_reason = "disabled by --cursor-guard off"
-    elif guard_rel is not None and not shutil.which("obsidian"):
+    elif guard_rel is not None and not shutil.which(OBSIDIAN):
         guard_rel = None
         guard_off_reason = "obsidian CLI not on PATH"
     elif guard_rel is not None and write_guard.sandboxed():
@@ -1256,6 +1258,7 @@ def resolve_cursor_guard_availability(
 
 
 def main() -> int:
+    write_guard.utf8_streams()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path, help="File to watch")
     parser.add_argument(

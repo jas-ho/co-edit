@@ -64,7 +64,7 @@ for label, text, want in (
         ("misspelled setting", 'valut = "/tmp"', "unknown setting: valut"),
         ("broken TOML", "vault = ", "cannot read it")):
     check(f"refused: {label}", want in (problem(text) or ""), problem(text))
-locked = isolated.ROOT / "locked"
+locked = isolated.ROOT / "locked"  # on Windows the mode has no effect, so this is skipped
 locked.mkdir(mode=0o300)
 if not os.access(locked, os.R_OK):  # root can read it anyway
     check("refused: vault that cannot be read", "cannot be read" in (problem(f'vault = "{locked}"') or ""))
@@ -123,7 +123,7 @@ for suffix in (".md", ".typ", ".tex"):
 
 # --- Obsidian calls reach the configured vault only ---
 argv = wm.eval_argv("(() => 1)()")
-check("vault= comes before the command", argv[:3] == ["obsidian", "vault=Vault", "eval"], argv)
+check("vault= comes before the command", argv[:3] == [wm.OBSIDIAN, "vault=Vault", "eval"], argv)
 node = shutil.which("node")
 if node:
     code = wm.eval_argv("ran = 1, 'answer'")[3].removeprefix("code=")
@@ -140,12 +140,14 @@ if node:
         check(f"a vault configured as {ours} is the same vault when Obsidian says {theirs}", out.stdout.strip() == "answer", out.stdout + out.stderr)
 # A stand-in `obsidian` on PATH: whatever it answers, short of a real probe result,
 # the note keeps its content and the writer does not report success.
+if isolated.WINDOWS:
+    print("[skip] Windows: no stand-in obsidian command (it would have to be a real .exe or .com)")
 with tempfile.TemporaryDirectory() as bin_dir:
     fake = Path(bin_dir, "obsidian")
     unsandboxed = "import sys, runpy; sys.path.insert(0, %r); import write_guard; write_guard.sandboxed = lambda: False; " \
                   "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')" % str(SCRIPTS)
     for label, body in (("another vault", "echo '=> WRONG-VAULT'"), ("vault not found", "echo 'Vault not found.'"),
-                        ("garbage", "echo '=> STATE:{'"), ("nothing", ":"), ("a crash", "exit 1")):
+                        ("garbage", "echo '=> STATE:{'"), ("nothing", ":"), ("a crash", "exit 1")) if not isolated.WINDOWS else ():
         fake.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         fake.chmod(0o755)
         note.write_text("text\n", encoding="utf-8")

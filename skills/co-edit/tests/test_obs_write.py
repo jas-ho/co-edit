@@ -423,7 +423,7 @@ with tempfile.TemporaryDirectory(prefix="coedit-writer-") as tmp, \
             private.chmod(mode)
         with patch.object(ow, "JOURNAL", private):
             ow.journal({"op": "test"})
-        check(f"{label}_journal_is_readable_by_its_owner_only", private.stat().st_mode & 0o777 == 0o600)
+        check(f"{label}_journal_is_readable_by_its_owner_only", isolated.mode_is(private, 0o600))
     check("journal_append_keeps_existing_bytes", ow.JOURNAL.read_bytes().startswith(existing))
     ow.journal(row(detail="z" * 9000))
     entry = ow.read_journal()[0][-1]

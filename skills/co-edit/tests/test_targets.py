@@ -198,8 +198,8 @@ tokens = t.save(NOTE, [bp, bp])
 check("15_same_binding_twice_one_record", len(set(tokens)) == 1
       and len(json.loads(store.read_text())["records"]) == 1)
 check("15_load_round_trips", t.load(NOTE, tokens[0]) == bp)
-check("15_store_is_private", oct(store.stat().st_mode & 0o777) == "0o600"
-      and oct(store.parent.stat().st_mode & 0o777) == "0o700")
+check("15_store_is_private", isolated.mode_is(store, 0o600)
+      and isolated.mode_is(store.parent, 0o700))
 check("15_unknown_token", code(lambda: t.load(NOTE, "t" + "0" * 32)) == "target-unknown")
 check("15_other_file", code(lambda: t.load(NOTE.with_name("other.md"), tokens[0])) == "target-unknown")
 data = json.loads(store.read_text())
@@ -229,8 +229,8 @@ t.save(NOTE, [bp])
 t.time.time = real_time
 records = json.loads(store.read_text())["records"]
 check("15_reminting_later_refreshes_one_record", list(records) == [fresh] and records[fresh]["minted"] > first_minted + 99)
-check("15_lock_and_dir_private", oct(t.lock_path(store).stat().st_mode & 0o777) == "0o600"
-      and oct(store.parent.stat().st_mode & 0o777) == "0o700")
+check("15_lock_and_dir_private", isolated.mode_is(t.lock_path(store), 0o600)
+      and isolated.mode_is(store.parent, 0o700))
 
 for name, text in (("empty binding", json.dumps({"v": 1, "records": {fresh: {"binding": {}, "minted": 1}}})),
                    ("NaN time", json.dumps({"v": 1, "records": {fresh: {"binding": bp, "minted": 0}}}).replace(": 0}", ": NaN}")),
@@ -261,7 +261,7 @@ os.environ["COEDIT_STATE_DIR"] = str(nested)
 old_umask = os.umask(0o022)
 t.save(NOTE, [bp])
 os.umask(old_umask)
-check("15_new_state_ancestors_private", all(oct(p.stat().st_mode & 0o777) == "0o700"
+check("15_new_state_ancestors_private", all(isolated.mode_is(p, 0o700)
                                             for p in (nested.parent, nested, nested / "targets")))
 blocker = Path(tempfile.mkdtemp()) / "file"
 blocker.write_text("not a directory")

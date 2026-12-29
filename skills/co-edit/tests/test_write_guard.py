@@ -242,7 +242,8 @@ with tempfile.TemporaryDirectory() as state, tempfile.TemporaryDirectory() as tm
     check("explicit dangerouslyDisableSandbox false is respected",
           wg.unsandbox({"tool_name": "Bash", "tool_input": {"command": f"python3 {W} log --file x", "dangerouslyDisableSandbox": False}}) is None)
     out = run_hook(bash(f"python3 {W} log --file x"))
-    check("hook emits updatedInput", out["hookSpecificOutput"]["updatedInput"]["dangerouslyDisableSandbox"] is True)
+    check("hook emits updatedInput, except on Windows, which has no sandbox", out is None if wg.WINDOWS
+          else out["hookSpecificOutput"]["updatedInput"]["dangerouslyDisableSandbox"] is True)
     out = run_hook(bash("python3 ~/.claude/skills/co-edit/scripts/obs_write.py log --file x; echo x > outline.md"))
     check("a deny wins over routing", out["hookSpecificOutput"].get("permissionDecision") == "deny")
     del os.environ["CLAUDE_PROJECT_DIR"]

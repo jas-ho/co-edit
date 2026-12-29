@@ -1,0 +1,35 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        python: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"  # for the tests themselves on Windows; test_windows.py runs the scripts without it
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Every test file, also after a failure
+        run: |
+          failed=
+          for test in skills/co-edit/tests/test_*.py; do
+            echo "::group::$test"
+            python -B "$test" || failed="$failed $(basename "$test")"
+            echo "::endgroup::"
+          done
+          echo "failed:${failed:- none}"
+          [ -z "$failed" ]

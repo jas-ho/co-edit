@@ -35,7 +35,7 @@ Before you install it:
 
 ## Requirements
 
-- macOS. On Linux, only the test suite was run (Ubuntu, Python 3.12, passes); nothing has been tried there with Obsidian. Windows does not work: the scripts use Unix file locks.
+- macOS. Windows is experimental, see [Windows](#windows). On Linux, only the test suite is run; nothing has been tried there with Obsidian.
 - Claude Code.
 - Python 3.11 or newer as `python3` on your `PATH`. The one Apple ships is older. No packages are needed.
 - For Markdown in Obsidian: Obsidian (installer 1.12.7 or newer) with its command line interface, and the Track Changes community plugin (2.3.0 or newer). Turn the interface on under Settings > General > Command line interface and confirm the prompt; it creates `/usr/local/bin/obsidian` and asks for your admin password. If you turned it on in an older version, turn it off and on again. Obsidian must be running. The writer was last tested live with Obsidian 1.16.2, without the plugin installed; its protection for text in the plugin's reply boxes was built against Track Changes 2.3.0. An update to either can break it.
@@ -99,6 +99,24 @@ Typst and LaTeX need neither Obsidian nor the plugin.
    Claude Code may have a different `PATH` from your terminal, so also type these in Claude Code: `! python3 --version` must say 3.11 or newer, and for Obsidian `! command -v obsidian` must print a path. Without the `obsidian` command, co-edit refuses to write to notes in your vault.
 
    `sh ~/.claude/skills/co-edit/tests/checks.sh` runs the test suite (about three minutes). It uses its own temporary config, so it tests the code, not your setup.
+
+### Windows
+
+Experimental: the test suite runs on Windows, but nobody has used co-edit there with Obsidian or Claude Code yet. If you try it, please open an issue with what you find.
+
+You need [Git for Windows](https://git-scm.com/downloads/win), because the watcher runs through Claude Code's Monitor tool, which needs Git Bash. You also need Python 3.11 or newer that answers to `python3`; the [Python Install Manager](https://docs.python.org/3/using/windows.html) provides that command. Type the commands in this README in Git Bash, with these differences:
+
+- **Step 1:** make a folder junction instead of the `ln -s` line. In PowerShell:
+
+  ```powershell
+  New-Item -ItemType Junction -Path "$HOME\.claude\skills\co-edit" -Target "$HOME\Code\co-edit\skills\co-edit"
+  ```
+
+- **Step 2:** write the vault path with forward slashes, for example `vault = "C:/Users/robin/Notes"`. Backslashes inside double quotes break the file.
+- **Step 3:** use `"matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"`. Leave out the `sandbox` part: Claude Code has no sandbox on Windows.
+- **Step 5:** `! python3 --version` in Claude Code must print a version. If it does not, the hook cannot run, and notes are not protected from direct writes.
+
+While a file is watched, every PowerShell command that names it is refused, reading included; Claude uses Bash instead. If another program keeps a Typst or LaTeX file open so that it cannot be replaced, the write is refused after about a second and the file stays as it was.
 
 ## Use
 

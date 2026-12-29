@@ -110,10 +110,11 @@ from profiles import (CRITIC_COMMENT_RE, CRITIC_OPEN, CRITIC_PREFIX, HIGHLIGHT_R
                       MARKDOWN, MARKS, MARKUP_REFUSALS, TRACKED_CHANGE_RE, TRACKED_TYPES, Thread,
                       critic_thread, get_profile, line_bounds, markup_refusal, orphaned_replies,
                       spanning_marks, thread_scope, touches)
-from watch_markers import EVAL_CODE_MAX, ack_entries, ack_path_for, eval_argv, iter_markers
+from watch_markers import EVAL_CODE_MAX, EVAL_OUTPUT, ack_entries, ack_path_for, eval_argv, iter_markers
 import targets
 import write_guard
 from settings import CONFIG, VAULT_LABEL, vault_relpath
+from state import replace as replace_file
 
 # OBS_WRITE_JOURNAL lets a child writer (the archive append) journal where its parent does.
 JOURNAL = Path(os.environ.get("OBS_WRITE_JOURNAL") or write_guard.state_dir() / "journal.jsonl")
@@ -208,7 +209,8 @@ def journal(entry: dict) -> None:
         JOURNAL.parent.mkdir(parents=True, exist_ok=True)
         # Owner only: it holds text from the user's documents. fchmod covers an existing file.
         with open(JOURNAL, "a", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
-            os.fchmod(f.fileno(), 0o600)
+            if not write_guard.WINDOWS:  # no permission bits there
+                os.fchmod(f.fileno(), 0o600)
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except OSError as e:
         print(f"obs-write: WARNING: journal write failed: {e}", file=sys.stderr)
@@ -226,7 +228,7 @@ def obsidian_eval(code: str) -> tuple[bool, str, str]:
         r = subprocess.run(
             argv,
             capture_output=True,
-            text=True,
+            **EVAL_OUTPUT,
             timeout=15,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
@@ -746,6 +748,10 @@ def file_write(path: Path, base: str, new: str) -> tuple[bool, str]:
     data = path.read_bytes()
     if data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n") != base:
         raise ValueError("anchor-snapshot-drifted")
+
+    def unchanged():
+        if path.read_bytes() != data:
+            raise OSError("the file changed while another program had it open")
     crlf, cr, lf = data.count(b"\r\n"), data.count(b"\r"), data.count(b"\n")
     if cr and not (crlf == cr == lf):
         raise ValueError("mixed-line-endings")
@@ -762,8 +768,10 @@ def file_write(path: Path, base: str, new: str) -> tuple[bool, str]:
             f.flush()
             os.fsync(f.fileno())
         os.chmod(tmp, st.st_mode)
-        os.replace(tmp, path)
+        replace_file(tmp, path, unchanged)
         replaced = True
+        if write_guard.WINDOWS:  # a folder cannot be opened, so not synced, there
+            return True, "file-write-ok"
         dfd = os.open(path.parent, os.O_RDONLY)
         try:
             os.fsync(dfd)
@@ -1583,6 +1591,7 @@ class Parser(argparse.ArgumentParser):
 
 def main() -> None:
     started = time.monotonic()
+    write_guard.utf8_streams()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # unwind: removes the payload file
     ap = Parser(description=__doc__, epilog=EXAMPLES, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=list(COMMAND_OPTIONS))

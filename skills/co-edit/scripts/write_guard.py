@@ -13,6 +13,8 @@ Registry: one JSON file per watcher under $COEDIT_STATE_DIR/watching
 (default ~/.cache/coedit/watching). The watcher holds an exclusive flock on
 its entry for its lifetime, so an entry is live exactly while its lock is
 held; SIGKILL releases the lock and leaves a stale file the hook cleans up.
+On Windows the open handle itself is the lock: nobody can delete a file that
+another process holds open, so an entry that can be deleted was stale.
 
 The Bash check is a heuristic over three command families seen in practice:
 shell redirects onto the note, `sed -i`/`perl -i` naming it, and inline
@@ -27,13 +29,12 @@ internal errors and on commands over MAX_COMMAND characters.
 Routing: the Obsidian CLI cannot run inside Claude Code's Bash sandbox, so a
 Bash call that fits a small whitelist grammar (co-edit script runs plus cd,
 assignments and echo; see `routable`) gets dangerouslyDisableSandbox: true.
-Everything else is left alone. `sandboxed()` lets the scripts detect a
+Everything else is left alone, and native Windows has no sandbox to leave. `sandboxed()` lets the scripts detect a
 sandbox they still end up in.
 """
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -42,6 +43,10 @@ import sys
 import unicodedata
 import uuid
 from pathlib import Path
+
+WINDOWS = os.name == "nt"
+if not WINDOWS:
+    import fcntl
 
 WRITER = "python3 ~/.claude/skills/co-edit/scripts/obs_write.py"
 
@@ -57,6 +62,17 @@ def sandboxed() -> bool:
     check.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]  # variadic: declare fixed args
     check.restype = ctypes.c_int
     return check(os.getpid(), None, 0) != 0
+
+
+def utf8_streams() -> None:
+    """On Windows, read and write piped text as UTF-8 with plain newlines; the default
+    there is the old code page, which garbles umlauts and has no emoji."""
+    if not WINDOWS:
+        return
+    for stream, options in ((sys.stdin, {}), (sys.stdout, {"newline": "\n"}),
+                            (sys.stderr, {"newline": "\n", "errors": "backslashreplace"})):
+        if hasattr(stream, "reconfigure"):  # not under a test's StringIO
+            stream.reconfigure(encoding="utf-8", **options)
 
 
 def state_dir() -> Path:
@@ -77,7 +93,7 @@ def real_path(path: Path) -> Path:
     Obsidian compares paths exactly, so ~/notes/A.md for ~/Notes/a.md would make
     an open note look closed. A path that cannot be opened is only resolved."""
     path = Path(path).expanduser().resolve()
-    if not hasattr(fcntl, "F_GETPATH"):
+    if WINDOWS or not hasattr(fcntl, "F_GETPATH"):  # resolve() finds the spelling on disk on Windows
         return path
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
@@ -102,6 +118,12 @@ def register(note: Path):
     d = registry_dir()
     d.mkdir(parents=True, exist_ok=True)
     name = uuid.uuid4().hex
+    if WINDOWS:  # an open file cannot be renamed: write the entry in place
+        entry = d / f"{name}.json"
+        fh = open(entry, "w", encoding="utf-8")
+        json.dump({"path": str(real_path(note)), "pid": os.getpid()}, fh)
+        fh.flush()
+        return fh, entry
     tmp = d / f".{name}.tmp"
     fh = open(tmp, "w+")
     fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -114,6 +136,8 @@ def register(note: Path):
 
 def unregister(handle) -> None:
     fh, entry = handle
+    if WINDOWS:  # an open file cannot be deleted
+        fh.close()
     entry.unlink(missing_ok=True)
     fh.close()
 
@@ -128,6 +152,12 @@ def live_paths() -> set[str]:
     live: set[str] = set()
     for entry in entries:
         try:
+            if WINDOWS:
+                try:
+                    entry.unlink()
+                except PermissionError:  # its watcher holds it open
+                    live.add(json.loads(entry.read_text(encoding="utf-8"))["path"])
+                continue
             with open(entry) as fh:
                 try:
                     fcntl.flock(fh, fcntl.LOCK_SH | fcntl.LOCK_NB)
@@ -141,7 +171,14 @@ def live_paths() -> set[str]:
     return live
 
 
+def drive_path(token: str) -> str:
+    """Git Bash's /c/Users/x as C:/Users/x; anything else unchanged."""
+    return re.sub(r"^/([A-Za-z])(?=/|$)", lambda m: m[1].upper() + ":" + ("" if m.end() < len(token) else "/"), token)
+
+
 def canonical(token: str, cwd: str) -> str:
+    if WINDOWS:
+        token, cwd = drive_path(token), drive_path(cwd)
     return str((Path(cwd) / Path(token).expanduser()).resolve())
 
 
@@ -151,7 +188,7 @@ def names_note(token: str, note: str, cwd: str) -> bool:
     token = token.strip("'\"")
     if not token:
         return False
-    if "/" not in token:
+    if "/" not in token and not (WINDOWS and "\\" in token):
         return fold(token) == fold(os.path.basename(note))
     try:
         return fold(canonical(token, cwd)) == fold(note)
@@ -519,7 +556,17 @@ def check(payload: dict) -> str | None:
         return None
     if tool in ("Bash", "exec_command", "shell"):
         return bash_target(command, notes, cwd)
+    if tool == "PowerShell":
+        return powershell_target(command, notes)
     return None
+
+
+def powershell_target(command: str, notes: set[str]) -> str | None:
+    """The watched note a PowerShell command names, reads included: PowerShell is not
+    parsed, and the same work can be done through Bash, where it is."""
+    text = fold(command)
+    return next((n for n in notes if re.search(
+        r"(?<![\w.-])" + re.escape(fold(os.path.basename(n))) + r"(?![\w-])", text)), None)
 
 
 def deny_reason(note: str) -> str:
@@ -529,7 +576,8 @@ def deny_reason(note: str) -> str:
         f"{WRITER} answer|resolve|edit|suggest --file {shlex.quote(note)} --target TOKEN "
         "(see --help). To process the note read-only, pipe it in "
         "(cat note | python3 -c ...). For an intentional whole-file rewrite, "
-        "ask the user to save and close the note first."
+        "ask the user to save and close the note first. From PowerShell every command "
+        "that names the note is refused: use the Bash tool."
     )
 
 
@@ -576,6 +624,8 @@ def coedit_script(words: list[str], assigned: dict[str, str]) -> str | None:
     if (m := VAR_RE.fullmatch(script)):
         script = assigned.get(m.group(1), "")
     script = os.path.expanduser(_home(script))
+    if WINDOWS:
+        script = drive_path(script)
     if not os.path.isabs(script):
         return None
     resolved = str(Path(script).resolve())
@@ -751,9 +801,9 @@ def unsandbox(payload: dict) -> dict | None:
 
 def main() -> int:
     try:
-        payload = json.load(sys.stdin)
+        payload = json.load(sys.stdin.buffer)  # bytes: JSON is UTF-8 whatever the console's encoding
         note = check(payload)
-        updated = None if note else unsandbox(payload)
+        updated = None if note or WINDOWS else unsandbox(payload)
     except Exception as e:  # fail open: a guard bug must not block unrelated work
         print(f"coedit write guard error (allowed): {e}", file=sys.stderr)
         return 0
