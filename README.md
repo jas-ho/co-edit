@@ -4,6 +4,8 @@ A Claude Code skill for writing a document together with Claude. You keep typing
 
 It works on Markdown notes in Obsidian, and on Typst and LaTeX files in any editor.
 
+This is an early version. The author uses it daily, but nobody else has followed the install steps yet, so expect rough edges and please open an issue when a step fails.
+
 In a note, you write a comment:
 
 ```markdown
@@ -33,7 +35,7 @@ Before you install it:
 
 ## Requirements
 
-- macOS. Linux is untested. Windows does not work: the scripts use Unix file locks.
+- macOS. On Linux, only the test suite was run (Ubuntu, Python 3.12, passes); nothing has been tried there with Obsidian. Windows does not work: the scripts use Unix file locks.
 - Claude Code.
 - Python 3.11 or newer as `python3` on your `PATH`. The one Apple ships is older. No packages are needed.
 - For Markdown in Obsidian: Obsidian (installer 1.12.7 or newer) with its command line interface, and the Track Changes community plugin (2.3.0 or newer). Turn the interface on under Settings > General > Command line interface and confirm the prompt; it creates `/usr/local/bin/obsidian` and asks for your admin password. If you turned it on in an older version, turn it off and on again. Obsidian must be running. The writer was last tested live with Obsidian 1.16.2, without the plugin installed; its protection for text in the plugin's reply boxes was built against Track Changes 2.3.0. An update to either can break it.
@@ -45,7 +47,7 @@ Typst and LaTeX need neither Obsidian nor the plugin.
 1. Clone the repo somewhere permanent and link the skill. Keep the link at this path: the sandbox rule in step 3 depends on it.
 
    ```sh
-   git clone <REPO-URL> ~/Code/co-edit
+   git clone https://github.com/jas-ho/co-edit.git ~/Code/co-edit
    mkdir -p ~/.claude/skills
    ln -s ~/Code/co-edit/skills/co-edit ~/.claude/skills/co-edit
    ```
@@ -126,7 +128,6 @@ Put your own additions, such as a style guide to follow or abbreviations you use
 - Two Obsidian vaults with the same folder name can be mixed up by the `obsidian` command. If it reaches the wrong one, co-edit refuses to write; rename one of them.
 - The write guard catches habits, not every possible command.
 - Overleaf: a local watcher only sees what you have pulled.
-- The skill text also has instructions for OMP, another coding agent. They are untested in this release; with Claude Code you can ignore them.
 
 ## Uninstall
 

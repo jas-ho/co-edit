@@ -1,19 +1,16 @@
 ---
 name: co-edit
-description: Collaborative editing of long-form Markdown, Typst, or LaTeX in OMP or Claude Code. The user gives instructions through chat and annotation markers; the assistant answers and edits in context. Markdown prose changes use CriticMarkup by default; sidecar notes are opt-in. Use for "co-edit this", "watch this file", "draft alongside me", "monitor for my comments", or sustained annotation-driven drafting. Skip short messages, source code, and one-shot copy-editing.
+description: Collaborative editing of long-form Markdown, Typst, or LaTeX in Claude Code. The user gives instructions through chat and annotation markers; the assistant answers and edits in context. Markdown prose changes use CriticMarkup by default; sidecar notes are opt-in. Use for "co-edit this", "watch this file", "draft alongside me", "monitor for my comments", or sustained annotation-driven drafting. Skip short messages, source code, and one-shot copy-editing.
 ---
 
 # Co-edit
 
 Work in the main document by default, with one watcher. Markers and chat are both command channels. Markdown in Obsidian gets tracked prose changes and adjacent answers; Typst, LaTeX, and other editors use the saved-and-paused path described under Writer reference.
 
-## Harness integration
+## Ground rules
 
-This is one shared workflow, usable with OMP or with Claude Code. "Claude" below names the assistant role, not a required model. Keep the `CLAUDE(id)` answer marker unchanged: it is a reserved protocol identifier that prevents feedback loops.
-
-- **OMP:** load with `read("skill://co-edit")` or invoke `/skill:co-edit <file>`. Use `monitor` for event-driven watchers, `ask` for discrete choices, and `task`/`hub` for delegated work. `AskUserQuestion` references below mean OMP's `ask` here. A supervised `hub` process alone is not a replacement for monitor output waking the agent.
-- **Claude Code:** `/co-edit <file>`, `Monitor`, `AskUserQuestion`, and `Agent`/`SendMessage` are the corresponding surfaces.
-- Resolve bundled `scripts/` relative to this skill's directory. The existing `~/.claude/skills/co-edit/` commands below refer to shared local Python scripts; they do not launch Claude Code or require a Claude model.
+- Keep the `CLAUDE(id)` answer marker unchanged: it is a reserved protocol identifier that prevents feedback loops.
+- `scripts/` below means this skill's own folder, `~/.claude/skills/co-edit/scripts/`.
 - Start watchers only in the session owning the co-edit loop. Subagents may research or draft, but the owner alone writes to the watched documents. Keep one co-edit owner per target file.
 
 ## Settings
@@ -23,7 +20,7 @@ This is one shared workflow, usable with OMP or with Claude Code. "Claude" below
 ## Session lifecycle
 
 1. Identify the target from the user's request or the current document context; ask only if the target remains unclear. Open a Markdown vault note in Obsidian. Do not open `.typ` or `.tex` targets there.
-2. List this session's monitors, avoid duplicate watchers on the same path, and start the main-file watcher through the harness monitor. Use `--poll 1 --settle 1` for Obsidian Markdown. Start no sidecar watcher unless the user has requested the sidecar. Wait for each requested watcher's startup banner before announcing readiness.
+2. List this session's monitors, avoid duplicate watchers on the same path, and start the main-file watcher with `Monitor` (see Running monitors). Use `--poll 1 --settle 1` for Obsidian Markdown. Start no sidecar watcher unless the user has requested the sidecar. Wait for each requested watcher's startup banner before announcing readiness.
 3. On startup or resume, reconcile the initial markers against successful writes in `log --file`. The banner counts answered requests without listing them (a same-ID `CLAUDE(id)` answer right after the marker, or a Claude reply anywhere later in a CriticMarkup comment's thread; for the user's tracked change, a reply in its thread naming an ID of that same text, any copy's, so a mark the user revised after Claude's reply is open again); an answer does not prove a command part was done, so check the journal, and read the note itself when an omitted answered marker may hold an unfinished command. Read an existing sidecar if needed to recover prior work, without automatically enabling it. Skip represented work; inspect uncertain partial results before continuing. Each listed request ends in its target token, minted from the startup snapshot: use it for the first write to that request. It carries no line witness (the listing prints no lines), so for a prose edit there first run `show --target TOKEN --lines 0` and take the `same target` copy's token. A journaled suggestion means the suggestion was placed, not accepted. Check each part of a mixed request: an adjacent answer does not prove the edit succeeded, and a journaled edit does not prove the question was answered.
 4. Announce the watched file, outstanding work, and any PAUSE state in one message: "Watching `<file>`; edits are tracked, answers stay beside questions. N requests pending. Sidecar only on request." State the saved-and-paused write path instead for non-Obsidian targets.
 
@@ -237,23 +234,7 @@ IDs hash normalized type, text and occurrence index: editing text produces remov
 
 ### Running monitors
 
-**OMP:** use the installed `monitor` extension, not background Bash or a repeated `hub wait`. Create a private runtime directory with `mktemp -d /tmp/coedit.XXXXXX` for diagnostic logs. Start each watcher with a distinct stable name; `<script>`, `<file>`, and `<stderr-log>` below are absolute paths:
-
-```text
-monitor(
-  op="start", name="coedit-main",
-  application="/bin/sh",
-  args=["-c", "exec python3 -u \"$1\" \"$2\" --poll 1 --settle 1 2>>\"$3\"",
-        "co-edit", "<script>/watch_markers.py", "<file>", "<stderr-log>"],
-  cwd="<target-directory>"
-)
-```
-
-Start `coedit-sidecar` only on request, with a separate diagnostic log and `--ignore-under-heading "## Applied" --ignore-under-heading "## Archived"` in the fixed command. Paths travel as positional arguments, never interpolated shell code. Stdout carries watcher events; stderr carries diagnostics. Report diagnostic log paths at setup.
-
-OMP monitor output wakes the idle agent and arrives while it is busy. Monitors are **session-owned, not persistent daemons**: session switching, branching/tree navigation, or shutdown stops them. On return/resume, explicitly restart and reconcile; never claim a document is still watched solely because an old message says so. `monitor(op="list")` checks liveness, and `monitor(op="stop", name=...)` stops a watcher. The `/monitor` command offers the same operations. If the tool schema requires unused fields on list/stop, supply a valid name, `application="true"`, `args=[]`, and the target cwd; those extra fields are ignored for those operations.
-
-**Claude Code:** start `Monitor(command="python3 -u ~/.claude/skills/co-edit/scripts/watch_markers.py <file> --poll 1 --settle 1", description="co-edit main: <file>", timeout_ms=1800000)`, quoting the file path for the shell; keep the command start exactly as written, since the settings exclude only that form from the sandbox. Its stdout notifications and stderr output file provide the same event/diagnostic split. Monitors expire after 30 minutes. After a Monitor expiry, re-arm with no chat message. Re-arm only the files still in use, reconcile each fresh startup banner, and stop re-arming after about an hour without markers; say so once. Use the event-driven monitor rather than a background pipeline.
+Start `Monitor(command="python3 -u ~/.claude/skills/co-edit/scripts/watch_markers.py <file> --poll 1 --settle 1", description="co-edit main: <file>", timeout_ms=1800000)`, quoting the file path for the shell; keep the command start exactly as written, since the settings exclude only that form from the sandbox. Stdout carries the events and arrives as notifications; stderr carries diagnostics and lands in the monitor's output file. A sidecar watcher, only on request, also gets `--ignore-under-heading "## Applied" --ignore-under-heading "## Archived"`. Monitors expire after 30 minutes. After a Monitor expiry, re-arm with no chat message. Re-arm only the files still in use, reconcile each fresh startup banner, never call a document watched only because an old message says so, and stop re-arming after about an hour without markers; say so once. Use the event-driven monitor rather than a background pipeline.
 
 The monitor's name/description identifies its file. On a watcher exit, report the failure and inspect its diagnostic log before restarting.
 
