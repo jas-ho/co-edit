@@ -44,6 +44,14 @@ Typst and LaTeX need neither Obsidian nor the plugin.
 
 ## Install
 
+The easiest way is to let Claude Code do it. Paste this:
+
+```text
+Read https://github.com/jas-ho/co-edit and walk me through the setup. Check what I already have, ask how I write (Obsidian, Typst or LaTeX, and where my files are) and adapt the config to that. Show me any change to my settings before you make it. Tell me when to restart Claude Code, and finish with a small test on a scratch file.
+```
+
+Or do it by hand:
+
 1. Clone the repo somewhere permanent and link the skill. Keep the link at this path: the sandbox rule in step 3 depends on it.
 
    ```sh
